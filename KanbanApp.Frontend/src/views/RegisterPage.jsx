@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
+import { syncPushSubscription } from '../services/pushNotifications';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 
 const PASSWORD_RULES = [
@@ -31,6 +32,7 @@ export default function RegisterPage() {
             const loginResponse = await api.post('/login', { email, password });
             localStorage.setItem('token', loginResponse.data.accessToken);
             localStorage.setItem('refreshToken', loginResponse.data.refreshToken);
+            syncPushSubscription().catch(() => {});
             navigate('/dashboard');
         } catch (err) {
             setError(err.response?.data?.message || 'Registration failed');

@@ -25,7 +25,6 @@ public class PushNotificationService : IPushNotificationService
     {
         _context = context;
         _pushClient = pushClient;
-        _pushClient.AutoRetryAfter = false;
         _vapid = vapid.Value;
         _logger = logger;
     }

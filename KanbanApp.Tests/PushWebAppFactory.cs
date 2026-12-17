@@ -29,6 +29,6 @@ public class PushWebAppFactory : KanbanWebAppFactory
             }));
 
         builder.ConfigureServices(services =>
-            services.AddHttpClient<PushServiceClient>().ConfigurePrimaryHttpMessageHandler(() => PushService));
+            services.AddHttpClient(nameof(PushServiceClient)).ConfigurePrimaryHttpMessageHandler(() => PushService));
     }
 }

@@ -5,7 +5,8 @@ import {
     getPushSubscription,
     isPushSupported,
     removePushSubscription,
-    savePushSubscription
+    savePushSubscription,
+    syncPushSubscription
 } from '../services/pushNotifications';
 
 const disabledStatus = () => Notification.permission === 'denied' ? 'blocked' : 'disabled';
@@ -24,8 +25,7 @@ export function usePushNotifications() {
         async function fetchStatus() {
             try {
                 const key = await getPushPublicKey();
-                const subscription = key ? await getPushSubscription() : null;
-                const saved = subscription ? await savePushSubscription(subscription) : null;
+                const saved = key ? await syncPushSubscription() : null;
                 if (ignore) return;
 
                 setPublicKey(key);

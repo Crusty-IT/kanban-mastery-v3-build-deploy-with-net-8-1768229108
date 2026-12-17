@@ -38,6 +38,11 @@ export async function savePushSubscription(subscription, preferences) {
     return response.data;
 }
 
+export async function syncPushSubscription() {
+    const subscription = await getPushSubscription();
+    return subscription ? savePushSubscription(subscription) : null;
+}
+
 export async function removePushSubscription() {
     const subscription = await getPushSubscription();
     if (!subscription) return;

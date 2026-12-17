@@ -56,7 +56,7 @@ api.interceptors.response.use(
             } catch {
                 localStorage.removeItem('token');
                 localStorage.removeItem('refreshToken');
-                window.location.href = '/login';
+                window.location.reload();
             }
         }
 
