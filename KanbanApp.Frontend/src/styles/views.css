@@ -102,6 +102,57 @@
     background: var(--project-color, var(--accent-cyan));
 }
 
+.push-settings {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    margin-top: 20px;
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+}
+
+.push-settings h2 {
+    font-size: 16px;
+}
+
+.push-settings-status {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.push-settings fieldset {
+    border: none;
+}
+
+.push-settings legend {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.push-settings label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.push-settings input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-cyan);
+}
+
+.push-settings input:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+}
+
 @media (max-width: 768px) {
     .projects-grid { grid-template-columns: 1fr; }
 }

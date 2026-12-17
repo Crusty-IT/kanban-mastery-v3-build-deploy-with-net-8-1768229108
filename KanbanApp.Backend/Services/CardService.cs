@@ -11,14 +11,16 @@ public class CardService : ICardService
 {
     private readonly ApplicationDbContext _context;
     private readonly IHubContext<KanbanHub> _hub;
+    private readonly CardChangeQueue _cardChanges;
 
-    public CardService(ApplicationDbContext context, IHubContext<KanbanHub> hub)
+    public CardService(ApplicationDbContext context, IHubContext<KanbanHub> hub, CardChangeQueue cardChanges)
     {
         _context = context;
         _hub = hub;
+        _cardChanges = cardChanges;
     }
 
-    public async Task<Card?> CreateAsync(int boardId, int columnId, string title, string? description, DateTime? dueDate, int? priority)
+    public async Task<Card?> CreateAsync(int boardId, int columnId, string title, string? description, DateTime? dueDate, int? priority, string userId)
     {
         var column = await _context.Columns
             .FirstOrDefaultAsync(c => c.Id == columnId && c.BoardId == boardId);
@@ -41,6 +43,8 @@ public class CardService : ICardService
             columnId
         });
 
+        _cardChanges.Enqueue(new CardChange(CardChangeType.Created, boardId, card.Title, userId));
+
         return card;
     }
 
@@ -57,6 +61,7 @@ public class CardService : ICardService
         if (targetColumn == null) return null;
 
         var fromColumnId = card.ColumnId;
+        var previousAssigneeId = card.AssignedToUserId;
 
         card.Title = title;
         card.Description = description;
@@ -64,6 +69,10 @@ public class CardService : ICardService
         card.AssignedToUserId = assignedToUserId;
         card.DueDate = ToUtc(dueDate);
         card.Priority = priority;
+
+        var hasChanges = _context.Entry(card).State == EntityState.Modified;
+        var newAssigneeId = assignedToUserId != previousAssigneeId ? assignedToUserId : null;
+        var notification = await AddAssignmentNotificationAsync(card, newAssigneeId, userId);
         await _context.SaveChangesAsync();
 
         var group = _hub.Clients.Group($"board-{boardId}");
@@ -81,11 +90,18 @@ public class CardService : ICardService
         }
 
         await group.SendAsync("CardUpdated", new { card = ToCardDto(card) });
+        await SendNotificationAsync(notification);
+
+        if (hasChanges)
+        {
+            var changeType = fromColumnId != columnId ? CardChangeType.Moved : CardChangeType.Updated;
+            _cardChanges.Enqueue(new CardChange(changeType, boardId, card.Title, userId, newAssigneeId));
+        }
 
         return card;
     }
 
-    public async Task<bool> DeleteAsync(int boardId, int cardId)
+    public async Task<bool> DeleteAsync(int boardId, int cardId, string userId)
     {
         var card = await _context.Cards
             .Include(c => c.Column)
@@ -98,6 +114,8 @@ public class CardService : ICardService
         await _context.SaveChangesAsync();
 
         await _hub.Clients.Group($"board-{boardId}").SendAsync("CardDeleted", new { cardId, columnId });
+
+        _cardChanges.Enqueue(new CardChange(CardChangeType.Deleted, boardId, card.Title, userId));
 
         return true;
     }
@@ -112,32 +130,10 @@ public class CardService : ICardService
         var previousUserId = card.AssignedToUserId;
         card.AssignedToUserId = userId;
 
-        Notification? notification = null;
-        if (!string.IsNullOrEmpty(userId) && userId != previousUserId)
-        {
-            var assignedByUser = await _context.Users.FindAsync(assignedByUserId);
-            notification = new Notification
-            {
-                UserId = userId,
-                CardId = cardId,
-                Message = $"You have been assigned to card \"{card.Title}\" by {assignedByUser?.UserName ?? "someone"}."
-            };
-            _context.Notifications.Add(notification);
-        }
-
+        var newAssigneeId = userId != previousUserId ? userId : null;
+        var notification = await AddAssignmentNotificationAsync(card, newAssigneeId, assignedByUserId);
         await _context.SaveChangesAsync();
-
-        if (notification != null)
-        {
-            await _hub.Clients.User(userId).SendAsync("NotificationReceived", new
-            {
-                id = notification.Id,
-                message = notification.Message,
-                isRead = false,
-                createdAt = notification.CreatedAt,
-                cardId = notification.CardId
-            });
-        }
+        await SendNotificationAsync(notification);
 
         var assignedUser = string.IsNullOrEmpty(userId) ? null : await _context.Users.FindAsync(userId);
         await _hub.Clients.Group($"board-{boardId}").SendAsync("CardAssigned", new
@@ -146,6 +142,9 @@ public class CardService : ICardService
             assignedToUserId = userId,
             assignedToUserName = assignedUser?.UserName
         });
+
+        if (newAssigneeId != null)
+            _cardChanges.Enqueue(new CardChange(CardChangeType.Updated, boardId, card.Title, assignedByUserId, newAssigneeId));
 
         return card;
     }
@@ -205,6 +204,35 @@ public class CardService : ICardService
         _context.CardImages.Remove(image);
         await _context.SaveChangesAsync();
         return image;
+    }
+
+    private async Task<Notification?> AddAssignmentNotificationAsync(Card card, string? assigneeId, string assignedByUserId)
+    {
+        if (string.IsNullOrEmpty(assigneeId) || assigneeId == assignedByUserId) return null;
+
+        var assignedByUser = await _context.Users.FindAsync(assignedByUserId);
+        var notification = new Notification
+        {
+            UserId = assigneeId,
+            CardId = card.Id,
+            Message = $"You have been assigned to card \"{card.Title}\" by {assignedByUser?.UserName ?? "someone"}."
+        };
+        _context.Notifications.Add(notification);
+        return notification;
+    }
+
+    private async Task SendNotificationAsync(Notification? notification)
+    {
+        if (notification == null) return;
+
+        await _hub.Clients.User(notification.UserId).SendAsync("NotificationReceived", new
+        {
+            id = notification.Id,
+            message = notification.Message,
+            isRead = false,
+            createdAt = notification.CreatedAt,
+            cardId = notification.CardId
+        });
     }
 
     private static DateTime? ToUtc(DateTime? value)

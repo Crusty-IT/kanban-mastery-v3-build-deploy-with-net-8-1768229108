@@ -20,6 +20,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<CardImage> CardImages { get; set; }
+    public DbSet<PushDevice> PushDevices { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,5 +77,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(i => i.Card)
             .WithMany(c => c.Images)
             .HasForeignKey(i => i.CardId);
+
+        modelBuilder.Entity<PushDevice>()
+            .HasIndex(d => d.Endpoint)
+            .IsUnique();
+
+        modelBuilder.Entity<PushDevice>()
+            .HasOne(d => d.User)
+            .WithMany()
+            .HasForeignKey(d => d.UserId);
     }
 }

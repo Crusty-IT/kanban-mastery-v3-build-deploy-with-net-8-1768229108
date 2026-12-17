@@ -9,6 +9,7 @@ builder.Services.AddDatabase(builder.Configuration, builder.Environment);
 builder.Services.AddAuth(builder.Configuration);
 builder.Services.AddAppServices();
 builder.Services.AddSignalRServices();
+builder.Services.AddPushNotifications(builder.Configuration);
 builder.Services.AddSwagger();
 
 var configuredCorsOrigins = builder.Configuration
@@ -88,6 +89,7 @@ app.MapBoardEndpoints();
 app.MapColumnEndpoints();
 app.MapCardEndpoints();
 app.MapNotificationEndpoints();
+app.MapPushNotificationEndpoints();
 app.MapHealthEndpoints();
 app.MapSignalREndpoints();
 

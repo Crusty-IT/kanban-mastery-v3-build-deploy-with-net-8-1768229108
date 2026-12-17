@@ -25,7 +25,8 @@ public static class CardEndpoints
             if (dto.Title.Length > 200)
                 return Results.BadRequest("Title cannot exceed 200 characters.");
 
-            var card = await cardService.CreateAsync(boardId, dto.ColumnId, dto.Title, dto.Description, dto.DueDate, dto.Priority);
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var card = await cardService.CreateAsync(boardId, dto.ColumnId, dto.Title, dto.Description, dto.DueDate, dto.Priority, userId);
             return card is null
                 ? Results.BadRequest("Column not found.")
                 : TypedResults.Created($"/api/boards/{boardId}/cards/{card.Id}",
@@ -74,7 +75,8 @@ public static class CardEndpoints
             if (!authResult.Succeeded) return Results.Forbid();
 
             var images = await cardService.GetImagesAsync(boardId, cardId);
-            var deleted = await cardService.DeleteAsync(boardId, cardId);
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var deleted = await cardService.DeleteAsync(boardId, cardId, userId);
             if (deleted && images != null)
             {
                 foreach (var image in images)

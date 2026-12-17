@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import api, { assetUrl } from '../services/api';
+import PushSettings from '../components/PushSettings';
 
 export default function ProfilePage() {
     const [profile, setProfile] = useState(null);
@@ -178,6 +179,8 @@ export default function ProfilePage() {
                         </button>
                     </form>
                 </div>
+
+                <PushSettings />
             </div>
         </div>
     );

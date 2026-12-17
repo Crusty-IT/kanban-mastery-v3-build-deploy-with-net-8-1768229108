@@ -11,6 +11,7 @@ import { useToast } from './hooks/useToast';
 import { useNavDock } from './hooks/useNavDock';
 import { useIsMobile } from './hooks/useIsMobile';
 import { stopConnection } from './services/signalr';
+import { removePushSubscription } from './services/pushNotifications';
 
 function contentStyle(mode, collapsed, isMobile) {
     if (isMobile) return { marginLeft: 0, marginRight: 0, paddingBottom: '84px' };
@@ -39,6 +40,7 @@ export default function App() {
     }, [location.pathname]);
 
     const handleLogout = async () => {
+        await removePushSubscription().catch(() => {});
         const refreshToken = localStorage.getItem('refreshToken');
         if (refreshToken) {
             await api.post('/api/auth/logout', { refreshToken }, { timeout: 3000 }).catch(() => {});

@@ -102,7 +102,7 @@ export default function Card({
         try {
             await onUpdate(card.id, {
                 title: title.trim(),
-                description: description.trim(),
+                description: description.trim() || null,
                 assignedToUserId: assignedTo || null,
                 dueDate: dueDate || null,
                 priority: priority || null
