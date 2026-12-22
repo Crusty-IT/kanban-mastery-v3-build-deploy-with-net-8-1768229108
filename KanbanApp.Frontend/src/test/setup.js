@@ -37,6 +37,9 @@ vi.mock('../hooks/useSignalR', () => ({
     useSignalR: vi.fn(() => ({ connection: mockConnection })),
 }));
 
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
+
 Object.defineProperty(window, 'localStorage', {
     value: {
         getItem: vi.fn(() => 'mock-token'),

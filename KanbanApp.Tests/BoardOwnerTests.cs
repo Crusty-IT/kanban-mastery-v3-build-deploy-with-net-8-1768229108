@@ -85,4 +85,23 @@ public class BoardOwnerTests : TestBase
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task ProjectOwner_ManagesBoardsCreatedByProjectMembers()
+    {
+        var projectOwner = await CreateAuthenticatedClientAsync("bo_project_owner@test.com");
+        var member = await CreateAuthenticatedClientAsync("bo_project_member@test.com");
+        var otherMember = await CreateAuthenticatedClientAsync("bo_project_other@test.com");
+        var projectId = await CreateProjectAsync(projectOwner, "Shared Project");
+        foreach (var email in new[] { "bo_project_member@test.com", "bo_project_other@test.com" })
+            await projectOwner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email });
+        var created = await member.PostAsJsonAsync("/api/boards", new { boardName = "Member Board", projectId });
+        var boardId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var boardUrl = $"/api/boards/{boardId}";
+
+        (await otherMember.GetAsync(boardUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await projectOwner.GetAsync(boardUrl)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await projectOwner.PutAsJsonAsync(boardUrl, new { name = "Renamed" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await projectOwner.DeleteAsync(boardUrl)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
 }

@@ -1,7 +1,7 @@
 import api from '../services/api';
-import { findCard, moveCard, moveColumn } from '../utils/board';
+import { findCard, getFullIndex, moveCard, moveColumn } from '../utils/board';
 
-export function useDragDrop(boardId, board, updateBoard, showError) {
+export function useDragDrop(boardId, board, updateBoard, showError, isVisible) {
     const applyMove = async (move, save, errorMessage) => {
         updateBoard(move);
         try {
@@ -21,12 +21,14 @@ export function useDragDrop(boardId, board, updateBoard, showError) {
         );
     };
 
-    const handleCardMove = (cardId, columnId, position) => {
+    const handleCardMove = (cardId, columnId, visibleIndex) => {
+        const column = board.columns.find(c => c.id === columnId);
+        const position = getFullIndex(column, cardId, visibleIndex, isVisible);
         const { title, description, assignedToUserId, dueDate, priority } = findCard(board, cardId);
         return applyMove(
             prev => moveCard(prev, cardId, columnId, position),
             () => api.put(`/api/boards/${boardId}/cards/${cardId}`, {
-                title, description, assignedToUserId, dueDate, priority, columnId
+                title, description, assignedToUserId, dueDate, priority, columnId, position
             }),
             'Failed to move card'
         );

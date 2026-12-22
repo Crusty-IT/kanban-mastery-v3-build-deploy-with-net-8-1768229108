@@ -29,10 +29,12 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Build Frontend
+      - name: Verify Frontend
         run: |
           cd KanbanApp.Frontend
           npm ci
+          npm run lint
+          npm test
           npm run build

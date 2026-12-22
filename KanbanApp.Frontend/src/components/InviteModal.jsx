@@ -27,7 +27,7 @@ export default function InviteModal({ title, membersUrl, onInvited, onClose }) {
     };
 
     return (
-        <Modal onClose={onClose}>
+        <Modal label={title} onClose={onClose}>
             <h2>{title}</h2>
             <form onSubmit={handleSubmit} className="auth-form">
                 <div className="form-group">
@@ -38,7 +38,6 @@ export default function InviteModal({ title, membersUrl, onInvited, onClose }) {
                         value={email}
                         onChange={e => setEmail(e.target.value)}
                         placeholder="teammate@example.com"
-                        autoFocus
                         required
                     />
                 </div>

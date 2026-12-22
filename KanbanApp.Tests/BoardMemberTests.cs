@@ -131,4 +131,17 @@ public class BoardMemberTests : TestBase
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task AddMember_IgnoresEmailCase()
+    {
+        var owner = await CreateAuthenticatedClientAsync("bm_case_owner@test.com");
+        await CreateAuthenticatedClientAsync("bm_case_member@test.com");
+        var boardId = await CreateBoardAsync(owner, "Case Board");
+
+        var response = await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
+            new { email = "BM_Case_Member@Test.com" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

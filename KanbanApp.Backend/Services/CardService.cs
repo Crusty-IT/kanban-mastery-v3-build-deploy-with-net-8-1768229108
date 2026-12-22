@@ -31,6 +31,7 @@ public class CardService : ICardService
             Title = dto.Title,
             Description = dto.Description,
             ColumnId = dto.ColumnId,
+            Position = await GetNextPositionAsync(dto.ColumnId),
             DueDate = ToUtc(dto.DueDate),
             Priority = dto.Priority
         };
@@ -62,6 +63,8 @@ public class CardService : ICardService
 
         var hasChanges = _context.Entry(card).State == EntityState.Modified;
         var isMoved = fromColumnId != card.ColumnId;
+        if (isMoved || dto.Position.HasValue) await PlaceAsync(card, dto.Position);
+
         var newAssigneeId = card.AssignedToUserId != previousAssigneeId ? card.AssignedToUserId : null;
         var notification = await AddAssignmentNotificationAsync(card, newAssigneeId, userId);
         await _context.SaveChangesAsync();
@@ -69,7 +72,7 @@ public class CardService : ICardService
         var updated = CardDto.From(card);
         var board = _hub.Clients.Board(boardId);
 
-        if (isMoved)
+        if (isMoved || dto.Position.HasValue)
         {
             await board.SendAsync("CardMoved", new
             {
@@ -151,9 +154,10 @@ public class CardService : ICardService
 
     public async Task<CardImageDto?> AddImageAsync(int boardId, int cardId, IFormFile image, string position, string userId)
     {
-        var cardExists = await _context.Cards.AnyAsync(c => c.Id == cardId && c.Column.BoardId == boardId);
-        if (!cardExists) return null;
+        var card = await FindCardAsync(boardId, cardId);
+        if (card == null) return null;
 
+        var previousImages = card.Images.ToList();
         var url = await _images.SaveAsync(image, "card-images");
         var cardImage = new CardImage
         {
@@ -165,8 +169,11 @@ public class CardService : ICardService
             UploadedByUserId = userId
         };
 
+        _context.CardImages.RemoveRange(previousImages);
         _context.CardImages.Add(cardImage);
         await _context.SaveChangesAsync();
+
+        _images.Delete(previousImages.Select(i => i.Url));
         return CardImageDto.From(cardImage);
     }
 
@@ -190,6 +197,20 @@ public class CardService : ICardService
 
     private Task<bool> ColumnExistsAsync(int boardId, int columnId)
         => _context.Columns.AnyAsync(c => c.Id == columnId && c.BoardId == boardId);
+
+    private async Task<int> GetNextPositionAsync(int columnId)
+        => (await _context.Cards.Where(c => c.ColumnId == columnId).MaxAsync(c => (int?)c.Position) ?? -1) + 1;
+
+    private async Task PlaceAsync(Card card, int? position)
+    {
+        var cards = await _context.Cards
+            .Where(c => c.ColumnId == card.ColumnId && c.Id != card.Id)
+            .OrderBy(c => c.Position).ThenBy(c => c.Id)
+            .ToListAsync();
+
+        cards.Insert(Math.Clamp(position ?? cards.Count, 0, cards.Count), card);
+        for (var i = 0; i < cards.Count; i++) cards[i].Position = i;
+    }
 
     private async Task<Notification?> AddAssignmentNotificationAsync(Card card, string? assigneeId, string assignedByUserId)
     {

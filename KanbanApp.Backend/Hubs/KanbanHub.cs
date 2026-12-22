@@ -11,7 +11,7 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
 {
     public async Task JoinBoard(string boardId)
     {
-        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
+        if (await GetAccessibleBoardIdAsync(boardId) is not { } id) return;
 
         await Groups.AddToGroupAsync(Context.ConnectionId, BoardGroup.Name(id));
         presenceTracker.UserJoined(id, Context.ConnectionId, UserId, UserName);
@@ -29,7 +29,7 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
 
     public async Task StartEditingCard(string boardId, int cardId)
     {
-        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
+        if (await GetAccessibleBoardIdAsync(boardId) is not { } id) return;
 
         await Clients.Board(id).SendAsync("CardEditingStarted", new
         {
@@ -41,7 +41,7 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
 
     public async Task StopEditingCard(string boardId, int cardId)
     {
-        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
+        if (await GetAccessibleBoardIdAsync(boardId) is not { } id) return;
 
         await Clients.Board(id).SendAsync("CardEditingStopped", new
         {
@@ -71,8 +71,8 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
             "PresenceUpdated",
             presenceTracker.GetUsersOnBoard(boardId).Select(u => new { userId = u.UserId, userName = u.UserName }));
 
-    private async Task<int?> GetMemberBoardIdAsync(string boardId)
-        => int.TryParse(boardId, out var id) && await boardService.IsMemberAsync(id, UserId) ? id : null;
+    private async Task<int?> GetAccessibleBoardIdAsync(string boardId)
+        => int.TryParse(boardId, out var id) && await boardService.HasAccessAsync(id, UserId) ? id : null;
 
     private string UserId => Context.User!.GetUserId();
     private string UserName => Context.User?.FindFirstValue(ClaimTypes.Name) ?? string.Empty;

@@ -3,16 +3,19 @@ namespace KanbanApp.Backend.Services;
 using Data;
 using DTOs;
 using Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 public class BoardService : IBoardService
 {
     private readonly ApplicationDbContext _context;
+    private readonly UserManager<ApplicationUser> _userManager;
     private readonly ImageStorage _images;
 
-    public BoardService(ApplicationDbContext context, ImageStorage images)
+    public BoardService(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ImageStorage images)
     {
         _context = context;
+        _userManager = userManager;
         _images = images;
     }
 
@@ -28,16 +31,13 @@ public class BoardService : IBoardService
     public async Task<BoardDetailDto?> GetByIdAsync(int boardId, string userId)
     {
         var board = await _context.Boards
-            .Include(b => b.Columns)
-            .ThenInclude(c => c.Cards)
+            .Include(b => b.Columns.OrderBy(c => c.Position).ThenBy(c => c.Id))
+            .ThenInclude(c => c.Cards.OrderBy(card => card.Position).ThenBy(card => card.Id))
             .ThenInclude(c => c.Images)
             .FirstOrDefaultAsync(b => b.Id == boardId);
         if (board == null) return null;
 
-        var isOwner = await _context.Boards.AnyAsync(b => b.Id == boardId &&
-            (b.BoardMembers.Any(m => m.UserId == userId && m.Role == BoardRole.Owner) ||
-             (b.Project != null && b.Project.OwnerId == userId)));
-        return BoardDetailDto.From(board, isOwner);
+        return BoardDetailDto.From(board, await HasAccessAsync(boardId, userId, ownerOnly: true));
     }
 
     public async Task<BoardSummaryDto> CreateAsync(CreateBoardDto dto, string ownerUserId)
@@ -105,6 +105,11 @@ public class BoardService : IBoardService
             .AnyAsync(m => m.BoardId == boardId && m.UserId == userId);
     }
 
+    public Task<bool> HasAccessAsync(int boardId, string userId, bool ownerOnly = false)
+        => _context.Boards.AnyAsync(b => b.Id == boardId &&
+            (b.BoardMembers.Any(m => m.UserId == userId && (!ownerOnly || m.Role == BoardRole.Owner)) ||
+             (b.Project != null && b.Project.OwnerId == userId)));
+
     public async Task<List<BoardMemberDto>> GetMembersAsync(int boardId)
     {
         return await _context.BoardMembers
@@ -116,7 +121,7 @@ public class BoardService : IBoardService
 
     public async Task<InviteResult> AddMemberAsync(int boardId, string email)
     {
-        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+        var user = await _userManager.FindByEmailAsync(email);
         if (user == null) return InviteResult.UserNotFound;
         if (await IsMemberAsync(boardId, user.Id)) return InviteResult.AlreadyMember;
 

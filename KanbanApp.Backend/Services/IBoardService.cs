@@ -11,6 +11,7 @@ public interface IBoardService
     Task<bool> DeleteAsync(int boardId);
     Task<CoverDto?> UpdateCoverAsync(int boardId, IFormFile? image, string? position);
     Task<bool> IsMemberAsync(int boardId, string userId);
+    Task<bool> HasAccessAsync(int boardId, string userId, bool ownerOnly = false);
     Task<List<BoardMemberDto>> GetMembersAsync(int boardId);
     Task<InviteResult> AddMemberAsync(int boardId, string email);
 }

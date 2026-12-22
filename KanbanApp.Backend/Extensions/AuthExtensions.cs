@@ -1,9 +1,9 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using KanbanApp.Backend.Data;
 using KanbanApp.Backend.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 
 namespace KanbanApp.Backend.Extensions;
@@ -53,12 +53,13 @@ public static class AuthExtensions
 
         services.AddRateLimiter(options =>
         {
-            options.AddFixedWindowLimiter(RateLimitPolicy, limiterOptions =>
-            {
-                limiterOptions.PermitLimit = 5;
-                limiterOptions.Window = TimeSpan.FromMinutes(1);
-                limiterOptions.QueueLimit = 0;
-            });
+            options.AddPolicy(RateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(GetClientAddress(httpContext), _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                }));
 
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = (context, _) =>
@@ -69,5 +70,13 @@ public static class AuthExtensions
         });
 
         return services;
+    }
+
+    private static string GetClientAddress(HttpContext context)
+    {
+        var headers = context.Request.Headers;
+        var proxiedAddress = headers["CF-Connecting-IP"].FirstOrDefault()
+            ?? headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim();
+        return proxiedAddress ?? context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
     }
 }

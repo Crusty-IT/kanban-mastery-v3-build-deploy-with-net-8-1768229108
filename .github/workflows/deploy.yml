@@ -28,12 +28,14 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: KanbanApp.Frontend/package-lock.json
 
-      - name: Build frontend
+      - name: Verify frontend
         working-directory: KanbanApp.Frontend
         run: |
           npm ci
+          npm run lint
+          npm test
           npm run build

@@ -2,10 +2,9 @@ import api from '../services/api';
 import { uploadImage } from '../services/images';
 import { getCurrentUserId } from '../services/session';
 import { addCard, findCard, moveCard, removeCard, updateCard } from '../utils/board';
-import { getErrorMessage } from '../utils/errors';
 import { useSignalREvents } from './useSignalREvents';
 
-export function useCards(boardId, board, updateBoard, showError, connection) {
+export function useCards(boardId, updateBoard, showError, connection) {
     const cardsUrl = `/api/boards/${boardId}/cards`;
 
     useSignalREvents({
@@ -52,38 +51,20 @@ export function useCards(boardId, board, updateBoard, showError, connection) {
     };
 
     const handleUpdateCard = async (cardId, values) => {
-        const card = findCard(board, cardId);
-        if (!card) {
-            showError('Card not found');
-            return;
-        }
-
-        try {
-            const response = await api.put(`${cardsUrl}/${cardId}`, { ...values, columnId: card.columnId });
-            updateBoard(prev => updateCard(prev, cardId, response.data));
-        } catch (err) {
-            showError(getErrorMessage(err, 'Failed to update card'));
-        }
+        const response = await api.put(`${cardsUrl}/${cardId}`, values);
+        updateBoard(prev => updateCard(prev, cardId, response.data));
     };
 
     const handleUploadCardImage = async (cardId, file, position) => {
-        try {
-            const image = await uploadImage(`${cardsUrl}/${cardId}/images`, file, position);
-            updateBoard(prev => updateCard(prev, cardId, { images: [...findCard(prev, cardId)?.images ?? [], image] }));
-        } catch (err) {
-            showError(getErrorMessage(err, 'Failed to upload image'));
-        }
+        const image = await uploadImage(`${cardsUrl}/${cardId}/images`, file, position);
+        updateBoard(prev => updateCard(prev, cardId, { images: [image] }));
     };
 
     const handleDeleteCardImage = async (cardId, imageId) => {
-        try {
-            await api.delete(`${cardsUrl}/${cardId}/images/${imageId}`);
-            updateBoard(prev => updateCard(prev, cardId, {
-                images: (findCard(prev, cardId)?.images ?? []).filter(image => image.id !== imageId)
-            }));
-        } catch {
-            showError('Failed to delete image');
-        }
+        await api.delete(`${cardsUrl}/${cardId}/images/${imageId}`);
+        updateBoard(prev => updateCard(prev, cardId, {
+            images: (findCard(prev, cardId)?.images ?? []).filter(image => image.id !== imageId)
+        }));
     };
 
     const handleDeleteCard = async (cardId) => {

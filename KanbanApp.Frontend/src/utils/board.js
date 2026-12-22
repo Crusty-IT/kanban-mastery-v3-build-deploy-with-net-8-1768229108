@@ -36,6 +36,12 @@ export function moveCard(board, cardId, toColumnId, position) {
             : column);
 }
 
+export function getFullIndex(column, cardId, visibleIndex, isVisible) {
+    const others = column.cards.filter(card => card.id !== cardId);
+    const nextVisible = others.filter(isVisible)[visibleIndex];
+    return nextVisible ? others.indexOf(nextVisible) : others.length;
+}
+
 export function addColumn(board, column) {
     if (hasColumn(board, column.id)) return board;
     return { ...board, columns: [...board.columns, { ...column, cards: [] }] };

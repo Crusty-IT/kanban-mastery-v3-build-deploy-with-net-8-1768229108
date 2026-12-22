@@ -28,7 +28,7 @@ export default function MembersModal({ projectId, canRemove, onClose }) {
     };
 
     return (
-        <Modal onClose={onClose}>
+        <Modal label="Project Members" onClose={onClose}>
             <h2>Project Members</h2>
             {error && <p className="error-msg">{error}</p>}
             {!error && members.length === 0 && (

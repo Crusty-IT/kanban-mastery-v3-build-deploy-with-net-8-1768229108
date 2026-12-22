@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import Modal from './Modal';
 
 const SECTIONS = [
@@ -45,17 +44,10 @@ const SECTIONS = [
 ];
 
 export default function PrivacyPolicyModal({ isOpen, onClose }) {
-    useEffect(() => {
-        if (!isOpen) return;
-        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [isOpen, onClose]);
-
     if (!isOpen) return null;
 
     return (
-        <Modal onClose={onClose} style={{ maxWidth: '600px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 0 }}>
+        <Modal label="Privacy Policy" onClose={onClose} style={{ maxWidth: '600px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 0 }}>
             <div style={{
                 padding: '20px 24px 16px',
                 borderBottom: '1px solid var(--border)',

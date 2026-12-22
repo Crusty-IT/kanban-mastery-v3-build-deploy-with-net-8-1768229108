@@ -1,9 +1,9 @@
 import api from '../services/api';
 import { getCurrentUserId } from '../services/session';
-import { addColumn, removeColumn, updateColumn } from '../utils/board';
+import { addColumn, moveColumn, removeColumn, updateColumn } from '../utils/board';
 import { useSignalREvents } from './useSignalREvents';
 
-export function useColumns(boardId, board, updateBoard, showError, connection) {
+export function useColumns(boardId, updateBoard, showError, connection) {
     const columnsUrl = `/api/boards/${boardId}/columns`;
 
     useSignalREvents({
@@ -17,7 +17,10 @@ export function useColumns(boardId, board, updateBoard, showError, connection) {
         eventName: 'ColumnUpdated',
         handler: ({ column, movedByUserId }) => {
             if (movedByUserId && movedByUserId === getCurrentUserId()) return;
-            updateBoard(prev => updateColumn(prev, column.id, column));
+            updateBoard(prev => {
+                const updated = updateColumn(prev, column.id, column);
+                return movedByUserId ? moveColumn(updated, column.id, column.position) : updated;
+            });
         },
     });
 
@@ -29,7 +32,7 @@ export function useColumns(boardId, board, updateBoard, showError, connection) {
 
     const handleCreateColumn = async ({ name, color }) => {
         try {
-            const response = await api.post(columnsUrl, { name, color, position: board.columns.length });
+            const response = await api.post(columnsUrl, { name, color });
             updateBoard(prev => addColumn(prev, response.data));
             return true;
         } catch {
