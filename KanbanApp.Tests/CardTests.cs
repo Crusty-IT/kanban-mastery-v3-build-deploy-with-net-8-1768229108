@@ -213,11 +213,7 @@ public class CardTests : TestBase
         var boardId = await CreateBoardAsync(client, "Test Board");
         var colId = await CreateColumnAsync(client, boardId, "To Do");
         var cardId = await CreateCardAsync(client, boardId, colId, "Bug with screenshot");
-        using var content = new MultipartFormDataContent();
-        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-        var image = new ByteArrayContent(pngBytes);
-        image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-        content.Add(image, "file", "screenshot.png");
+        using var content = CreatePngContent("screenshot.png");
 
         var response = await client.PostAsync($"/api/boards/{boardId}/cards/{cardId}/images", content);
 
@@ -233,11 +229,7 @@ public class CardTests : TestBase
         var boardId = await CreateBoardAsync(client, "Test Board");
         var colId = await CreateColumnAsync(client, boardId, "To Do");
         var cardId = await CreateCardAsync(client, boardId, colId, "Card with image");
-        using var content = new MultipartFormDataContent();
-        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-        var image = new ByteArrayContent(pngBytes);
-        image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-        content.Add(image, "file", "screenshot.png");
+        using var content = CreatePngContent("screenshot.png");
         await client.PostAsync($"/api/boards/{boardId}/cards/{cardId}/images", content);
 
         var boardResponse = await client.GetAsync($"/api/boards/{boardId}");
@@ -254,11 +246,7 @@ public class CardTests : TestBase
         var colId = await CreateColumnAsync(owner, boardId, "To Do");
         var cardId = await CreateCardAsync(owner, boardId, colId, "Card");
         var outsider = await CreateAuthenticatedClientAsync("card_image_outsider@test.com");
-        using var content = new MultipartFormDataContent();
-        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-        var image = new ByteArrayContent(pngBytes);
-        image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-        content.Add(image, "file", "screenshot.png");
+        using var content = CreatePngContent("screenshot.png");
 
         var response = await outsider.PostAsync($"/api/boards/{boardId}/cards/{cardId}/images", content);
 
@@ -313,5 +301,63 @@ public class CardTests : TestBase
             new { userId = "nonexistent-user-id" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UploadCardImage_ToMissingCard_ReturnsNotFound()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_image_missing@test.com");
+        var boardId = await CreateBoardAsync(client, "Test Board");
+
+        var response = await client.PostAsync($"/api/boards/{boardId}/cards/99999/images", CreatePngContent());
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task UploadCardImage_WithInvalidPosition_ReturnsBadRequest()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_image_position@test.com");
+        var boardId = await CreateBoardAsync(client, "Test Board");
+        var colId = await CreateColumnAsync(client, boardId, "To Do");
+        var cardId = await CreateCardAsync(client, boardId, colId, "Card");
+
+        var response = await client.PostAsync(
+            $"/api/boards/{boardId}/cards/{cardId}/images?position={Uri.EscapeDataString("50% <script>")}", CreatePngContent());
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task DeleteCardImage_RemovesItsFile()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_image_delete@test.com");
+        var boardId = await CreateBoardAsync(client, "Test Board");
+        var colId = await CreateColumnAsync(client, boardId, "To Do");
+        var cardId = await CreateCardAsync(client, boardId, colId, "Card");
+        var image = await UploadCardImageAsync(client, boardId, cardId);
+        var url = image.GetProperty("url").GetString();
+        var imageUrl = $"/api/boards/{boardId}/cards/{cardId}/images/{image.GetProperty("id").GetInt32()}";
+        image.GetProperty("objectPosition").GetString().Should().Be("50% 50%");
+        UploadExists(url).Should().BeTrue();
+
+        (await client.DeleteAsync(imageUrl)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        UploadExists(url).Should().BeFalse();
+        (await client.DeleteAsync(imageUrl)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DeleteCard_RemovesItsImageFiles()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_delete_files@test.com");
+        var boardId = await CreateBoardAsync(client, "Test Board");
+        var colId = await CreateColumnAsync(client, boardId, "To Do");
+        var cardId = await CreateCardAsync(client, boardId, colId, "Card");
+        var url = (await UploadCardImageAsync(client, boardId, cardId)).GetProperty("url").GetString();
+
+        await client.DeleteAsync($"/api/boards/{boardId}/cards/{cardId}");
+
+        UploadExists(url).Should().BeFalse();
     }
 }

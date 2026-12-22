@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Modal from './Modal';
 
 const SECTIONS = [
     {
@@ -54,52 +55,43 @@ export default function PrivacyPolicyModal({ isOpen, onClose }) {
     if (!isOpen) return null;
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div
-                className="modal-box"
-                onClick={e => e.stopPropagation()}
-                style={{ maxWidth: '600px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 0 }}
-            >
-                {/* Header */}
-                <div style={{
-                    padding: '20px 24px 16px',
-                    borderBottom: '1px solid var(--border)',
-                    flexShrink: 0,
-                }}>
-                    <p style={{ fontSize: '11px', fontWeight: '600', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', marginBottom: '4px' }}>
-                        Shellty.Kanban
-                    </p>
-                    <h2 style={{ fontSize: '18px', margin: 0 }}>Privacy Policy</h2>
-                    <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                        Last updated: May 31, 2026
-                    </p>
-                </div>
-
-                {/* Scrollable content */}
-                <div style={{ overflowY: 'auto', flex: 1, padding: '20px 24px' }}>
-                    {SECTIONS.map((section) => (
-                        <div key={section.heading} style={{ marginBottom: '20px' }}>
-                            <h3 style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '6px' }}>
-                                {section.heading}
-                            </h3>
-                            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.7', whiteSpace: 'pre-line', margin: 0 }}>
-                                {section.body}
-                            </p>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Footer */}
-                <div style={{
-                    padding: '16px 24px',
-                    borderTop: '1px solid var(--border)',
-                    flexShrink: 0,
-                }}>
-                    <button className="btn-primary" onClick={onClose} style={{ width: '100%' }}>
-                        Close
-                    </button>
-                </div>
+        <Modal onClose={onClose} style={{ maxWidth: '600px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 0 }}>
+            <div style={{
+                padding: '20px 24px 16px',
+                borderBottom: '1px solid var(--border)',
+                flexShrink: 0,
+            }}>
+                <p style={{ fontSize: '11px', fontWeight: '600', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', marginBottom: '4px' }}>
+                    Shellty.Kanban
+                </p>
+                <h2 style={{ fontSize: '18px', margin: 0 }}>Privacy Policy</h2>
+                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    Last updated: May 31, 2026
+                </p>
             </div>
-        </div>
+
+            <div style={{ overflowY: 'auto', flex: 1, padding: '20px 24px' }}>
+                {SECTIONS.map((section) => (
+                    <div key={section.heading} style={{ marginBottom: '20px' }}>
+                        <h3 style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '6px' }}>
+                            {section.heading}
+                        </h3>
+                        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.7', whiteSpace: 'pre-line', margin: 0 }}>
+                            {section.body}
+                        </p>
+                    </div>
+                ))}
+            </div>
+
+            <div style={{
+                padding: '16px 24px',
+                borderTop: '1px solid var(--border)',
+                flexShrink: 0,
+            }}>
+                <button className="btn-primary" onClick={onClose} style={{ width: '100%' }}>
+                    Close
+                </button>
+            </div>
+        </Modal>
     );
 }

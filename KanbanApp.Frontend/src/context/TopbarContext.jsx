@@ -7,30 +7,26 @@ export function TopbarProvider({ children }) {
     const [title, setTitle] = useState('');
     const [actions, setActions] = useState(null);
     const [notifications, setNotifications] = useState([]);
-    const [unreadCount, setUnreadCount] = useState(0);
     const [toasts, setToasts] = useState([]);
+    const unreadCount = notifications.filter(n => !n.isRead).length;
 
     const fetchNotifications = useCallback(async () => {
         try {
             const res = await api.get('/api/notifications');
             setNotifications(res.data);
-            setUnreadCount(res.data.filter(n => !n.isRead).length);
         } catch {
             setNotifications([]);
-            setUnreadCount(0);
         }
     }, []);
 
     const addNotification = useCallback((notification) => {
         setNotifications(prev => [notification, ...prev]);
-        setUnreadCount(prev => prev + 1);
     }, []);
 
     const markAllRead = async () => {
         try {
             await api.put('/api/notifications/read-all');
             setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-            setUnreadCount(0);
         } catch {
             return;
         }
@@ -40,7 +36,6 @@ export function TopbarProvider({ children }) {
         try {
             await api.put(`/api/notifications/${id}/read`);
             setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
-            setUnreadCount(prev => Math.max(0, prev - 1));
         } catch {
             return;
         }

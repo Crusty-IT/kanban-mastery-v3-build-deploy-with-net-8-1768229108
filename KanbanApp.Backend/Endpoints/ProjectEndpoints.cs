@@ -1,10 +1,8 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Mvc;
-using KanbanApp.Backend.Data;
 using KanbanApp.Backend.DTOs;
-using KanbanApp.Backend.Models;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
+using KanbanApp.Backend.Extensions;
+using KanbanApp.Backend.Services;
+using Microsoft.AspNetCore.Mvc;
 
 namespace KanbanApp.Backend.Endpoints;
 
@@ -12,197 +10,79 @@ public static class ProjectEndpoints
 {
     public static void MapProjectEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/projects", async (ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var projects = await db.Projects
-                .Where(p => p.OwnerId == userId || p.Members.Any(m => m.UserId == userId))
-                .Select(p => new
-                {
-                    p.Id, p.Name, p.Description, p.Color, p.CoverImageUrl, p.CoverObjectPosition, p.CreatedAt,
-                    IsOwner = p.OwnerId == userId
-                })
-                .ToListAsync();
-            return Results.Ok(projects);
-        }).RequireAuthorization();
+        var projects = app.MapGroup("/api/projects").RequireAuthorization();
 
-        app.MapPost("/api/projects", async (CreateProjectDto dto, ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            if (string.IsNullOrWhiteSpace(dto.Name))
-                return Results.BadRequest("Project name cannot be empty.");
-            if (dto.Name.Length > 100)
-                return Results.BadRequest("Project name cannot exceed 100 characters.");
+        projects.MapGet("/", async (ClaimsPrincipal user, IProjectService projectService) =>
+            Results.Ok(await projectService.GetAllByUserAsync(user.GetUserId())));
 
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = new Project
+        projects.MapPost("/", async (CreateProjectDto dto, ClaimsPrincipal user, IProjectService projectService) =>
+        {
+            var nameError = ValidateName(dto.Name);
+            if (nameError != null) return Results.BadRequest(nameError);
+
+            var project = await projectService.CreateAsync(dto, user.GetUserId());
+            return Results.Created($"/api/projects/{project.Id}", project);
+        });
+
+        projects.MapGet("/{projectId}", async (int projectId, ClaimsPrincipal user, IProjectService projectService) =>
+        {
+            var project = await projectService.GetByIdAsync(projectId, user.GetUserId());
+            return project == null ? Results.NotFound() : Results.Ok(project);
+        });
+
+        projects.MapPut("/{projectId}", async (int projectId, UpdateProjectDto dto, ClaimsPrincipal user,
+            IProjectService projectService) =>
+        {
+            var nameError = ValidateName(dto.Name);
+            if (nameError != null) return Results.BadRequest(nameError);
+
+            var project = await projectService.UpdateAsync(projectId, dto, user.GetUserId());
+            return project == null ? Results.NotFound() : Results.Ok(project);
+        });
+
+        projects.MapDelete("/{projectId}", async (int projectId, ClaimsPrincipal user, IProjectService projectService) =>
+            await projectService.DeleteAsync(projectId, user.GetUserId()) ? Results.NoContent() : Results.NotFound());
+
+        projects.MapPost("/{projectId}/cover", async (int projectId, IFormFile file, [FromQuery] string? position,
+            ClaimsPrincipal user, IProjectService projectService) =>
+        {
+            var imageError = ImageUpload.Validate(file, position);
+            if (imageError != null) return Results.BadRequest(imageError);
+
+            var cover = await projectService.UpdateCoverAsync(
+                projectId, user.GetUserId(), file, ImageUpload.PositionOrDefault(position));
+            return cover == null ? Results.NotFound() : Results.Ok(cover);
+        }).DisableAntiforgery();
+
+        projects.MapDelete("/{projectId}/cover", async (int projectId, ClaimsPrincipal user, IProjectService projectService) =>
+        {
+            var cover = await projectService.UpdateCoverAsync(projectId, user.GetUserId(), null, null);
+            return cover == null ? Results.NotFound() : Results.NoContent();
+        });
+
+        projects.MapGet("/{projectId}/members", async (int projectId, ClaimsPrincipal user, IProjectService projectService) =>
+        {
+            var members = await projectService.GetMembersAsync(projectId, user.GetUserId());
+            return members == null ? Results.NotFound() : Results.Ok(members);
+        });
+
+        projects.MapPost("/{projectId}/members", async (int projectId, InviteMemberDto dto, ClaimsPrincipal user,
+            IProjectService projectService) =>
+            await projectService.AddMemberAsync(projectId, dto.Email, user.GetUserId()) switch
             {
-                Name = dto.Name,
-                Description = dto.Description,
-                Color = dto.Color ?? "#00d4ff",
-                OwnerId = userId!
-            };
-            db.Projects.Add(project);
-            await db.SaveChangesAsync();
-            return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Name, project.Color, project.CoverImageUrl, project.CoverObjectPosition });
-        }).RequireAuthorization();
-
-        app.MapGet("/api/projects/{projectId}", async (int projectId, ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects
-                .Include(p => p.Boards)
-                .Include(p => p.Members)
-                .FirstOrDefaultAsync(p => p.Id == projectId &&
-                    (p.OwnerId == userId || p.Members.Any(m => m.UserId == userId)));
-            if (project == null) return Results.NotFound();
-            return Results.Ok(new
-            {
-                project.Id, project.Name, project.Description, project.Color, project.CoverImageUrl, project.CoverObjectPosition, project.CreatedAt,
-                IsOwner = project.OwnerId == userId,
-                Boards = project.Boards.Select(b => new { b.Id, b.Name, b.Description, b.Color, b.CoverImageUrl, b.CoverObjectPosition, b.CreatedAt })
+                InviteResult.NotFound => Results.NotFound(),
+                InviteResult.UserNotFound => Results.BadRequest(new { message = "User not found" }),
+                InviteResult.SelfInvite => Results.BadRequest(new { message = "Cannot invite yourself" }),
+                InviteResult.AlreadyMember => Results.BadRequest(new { message = "User is already a member" }),
+                _ => Results.Ok(new { message = "Member invited successfully" })
             });
-        }).RequireAuthorization();
 
-        app.MapPut("/api/projects/{projectId}", async (int projectId, UpdateProjectDto dto, ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            if (string.IsNullOrWhiteSpace(dto.Name))
-                return Results.BadRequest("Project name cannot be empty.");
-            if (dto.Name.Length > 100)
-                return Results.BadRequest("Project name cannot exceed 100 characters.");
-
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-            project.Name = dto.Name;
-            project.Description = dto.Description;
-            project.Color = dto.Color ?? project.Color;
-            await db.SaveChangesAsync();
-            return Results.Ok(new { project.Id, project.Name, project.Color, project.CoverImageUrl, project.CoverObjectPosition });
-        }).RequireAuthorization();
-
-        // C1: include card images in the cascade to clean up files from disk
-        app.MapDelete("/api/projects/{projectId}", async (int projectId, ApplicationDbContext db, ClaimsPrincipal user, IWebHostEnvironment env) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects
-                .Include(p => p.Boards).ThenInclude(b => b.Columns).ThenInclude(c => c.Cards).ThenInclude(c => c.Images)
-                .Include(p => p.Boards).ThenInclude(b => b.BoardMembers)
-                .Include(p => p.Members)
-                .FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-
-            var projectCover = project.CoverImageUrl;
-            var boardCovers = project.Boards.Select(b => b.CoverImageUrl).ToList();
-            var cardImageUrls = project.Boards
-                .SelectMany(b => b.Columns)
-                .SelectMany(c => c.Cards)
-                .SelectMany(c => c.Images)
-                .Select(i => i.Url)
-                .ToList();
-
-            foreach (var board in project.Boards)
-            {
-                db.Cards.RemoveRange(board.Columns.SelectMany(c => c.Cards));
-                db.Columns.RemoveRange(board.Columns);
-                db.BoardMembers.RemoveRange(board.BoardMembers);
-            }
-            db.Boards.RemoveRange(project.Boards);
-            db.ProjectMembers.RemoveRange(project.Members);
-            db.Projects.Remove(project);
-            await db.SaveChangesAsync();
-
-            CoverImageHelper.DeleteLocalImage(env, projectCover);
-            foreach (var url in boardCovers)
-                CoverImageHelper.DeleteLocalImage(env, url);
-            foreach (var url in cardImageUrls)
-                CoverImageHelper.DeleteLocalImage(env, url);
-
-            return Results.NoContent();
-        }).RequireAuthorization();
-
-        app.MapPost("/api/projects/{projectId}/cover", async (
-            int projectId, IFormFile file, [FromQuery] string? position,
-            ApplicationDbContext db, ClaimsPrincipal user, IWebHostEnvironment env) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-
-            var validationError = CoverImageHelper.ValidateImage(file);
-            if (validationError != null) return Results.BadRequest(validationError);
-
-            if (!string.IsNullOrWhiteSpace(position) && !CoverImageHelper.IsValidObjectPosition(position))
-                return Results.BadRequest("Invalid position format.");
-
-            var oldUrl = project.CoverImageUrl;
-            var newUrl = await CoverImageHelper.SaveImageAsync(env, "project-covers", file);
-            var objectPosition = string.IsNullOrWhiteSpace(position) ? "50% 50%" : position;
-
-            project.CoverImageUrl = newUrl;
-            project.CoverObjectPosition = objectPosition;
-            await db.SaveChangesAsync();
-
-            CoverImageHelper.DeleteLocalImage(env, oldUrl);
-            return Results.Ok(new { coverImageUrl = newUrl, coverObjectPosition = objectPosition });
-        }).DisableAntiforgery().RequireAuthorization();
-
-        app.MapDelete("/api/projects/{projectId}/cover", async (
-            int projectId, ApplicationDbContext db, ClaimsPrincipal user, IWebHostEnvironment env) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-
-            var oldUrl = project.CoverImageUrl;
-            project.CoverImageUrl = null;
-            project.CoverObjectPosition = null;
-            await db.SaveChangesAsync();
-
-            CoverImageHelper.DeleteLocalImage(env, oldUrl);
-            return Results.NoContent();
-        }).RequireAuthorization();
-
-        app.MapGet("/api/projects/{projectId}/members", async (int projectId, ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var hasAccess = await db.Projects.AnyAsync(p => p.Id == projectId &&
-                (p.OwnerId == userId || p.Members.Any(m => m.UserId == userId)));
-            if (!hasAccess) return Results.NotFound();
-            var members = await db.ProjectMembers
-                .Where(m => m.ProjectId == projectId)
-                .Include(m => m.User)
-                .Select(m => new ProjectMemberDetailDto(
-                    m.UserId, m.User.UserName!, m.User.ProfilePictureUrl,
-                    m.Role.ToString(), m.JoinedAt))
-                .ToListAsync();
-            return Results.Ok(members);
-        }).RequireAuthorization();
-
-        app.MapPost("/api/projects/{projectId}/members", async (int projectId, InviteProjectMemberDto dto, ApplicationDbContext db, ClaimsPrincipal user, UserManager<ApplicationUser> userManager) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-            var invitedUser = await userManager.FindByEmailAsync(dto.Email);
-            if (invitedUser == null) return Results.BadRequest(new { message = "User not found" });
-            if (invitedUser.Id == userId) return Results.BadRequest(new { message = "Cannot invite yourself" });
-            var alreadyMember = await db.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.UserId == invitedUser.Id);
-            if (alreadyMember) return Results.BadRequest(new { message = "User is already a member" });
-            db.ProjectMembers.Add(new ProjectMember { ProjectId = projectId, UserId = invitedUser.Id });
-            await db.SaveChangesAsync();
-            return Results.Ok(new { message = "Member invited successfully" });
-        }).RequireAuthorization();
-
-        app.MapDelete("/api/projects/{projectId}/members/{memberId}", async (int projectId, string memberId, ApplicationDbContext db, ClaimsPrincipal user) =>
-        {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.OwnerId == userId);
-            if (project == null) return Results.NotFound();
-            var member = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == projectId && m.UserId == memberId);
-            if (member == null) return Results.NotFound();
-            db.ProjectMembers.Remove(member);
-            await db.SaveChangesAsync();
-            return Results.NoContent();
-        }).RequireAuthorization();
+        projects.MapDelete("/{projectId}/members/{memberId}", async (int projectId, string memberId, ClaimsPrincipal user,
+            IProjectService projectService) =>
+            await projectService.RemoveMemberAsync(projectId, memberId, user.GetUserId())
+                ? Results.NoContent()
+                : Results.NotFound());
     }
+
+    private static string? ValidateName(string? name) => RequestValidation.RequiredText(name, "Project name", 100);
 }

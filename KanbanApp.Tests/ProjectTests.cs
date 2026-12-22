@@ -333,4 +333,71 @@ public class ProjectTests : TestBase
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task ProjectMember_SeesProjectAndMembersButCannotManageIt()
+    {
+        var owner = await CreateAuthenticatedClientAsync("proj_access_owner@test.com");
+        var projectId = await CreateProjectAsync(owner, "Shared Project");
+        var member = await CreateAuthenticatedClientAsync("proj_access_member@test.com");
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "proj_access_member@test.com" });
+
+        var projects = await member.GetFromJsonAsync<JsonElement>("/api/projects");
+        var project = await member.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}");
+        var members = await member.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/members");
+
+        projects[0].GetProperty("isOwner").GetBoolean().Should().BeFalse();
+        project.GetProperty("isOwner").GetBoolean().Should().BeFalse();
+        members[0].GetProperty("userName").GetString().Should().Be("proj_access_member");
+        members[0].GetProperty("role").GetString().Should().Be("Member");
+        (await member.PutAsJsonAsync($"/api/projects/{projectId}", new { name = "Hacked" }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await member.DeleteAsync($"/api/projects/{projectId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await member.PostAsync($"/api/projects/{projectId}/cover", CreatePngContent()))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ProjectCover_ReplacingAndRemoving_CleansUpFiles()
+    {
+        var client = await CreateAuthenticatedClientAsync("proj_cover@test.com");
+        var projectId = await CreateProjectAsync(client, "Cover Project");
+
+        var firstUrl = await UploadCoverAsync(client, $"/api/projects/{projectId}");
+        var secondUrl = await UploadCoverAsync(client, $"/api/projects/{projectId}");
+
+        UploadExists(firstUrl).Should().BeFalse();
+        UploadExists(secondUrl).Should().BeTrue();
+        var project = await client.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}");
+        project.GetProperty("coverImageUrl").GetString().Should().Be(secondUrl);
+
+        (await client.DeleteAsync($"/api/projects/{projectId}/cover")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        UploadExists(secondUrl).Should().BeFalse();
+        project = await client.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}");
+        project.GetProperty("coverImageUrl").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task DeleteProject_RemovesBoardsAndUploadedFiles()
+    {
+        var client = await CreateAuthenticatedClientAsync("proj_delete_cascade@test.com");
+        var projectId = await CreateProjectAsync(client, "Cascade Project");
+        var created = await client.PostAsJsonAsync("/api/boards", new { boardName = "Project Board", projectId });
+        var boardId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var colId = await CreateColumnAsync(client, boardId, "To Do");
+        var cardId = await CreateCardAsync(client, boardId, colId, "Card");
+        var urls = new[]
+        {
+            await UploadCoverAsync(client, $"/api/projects/{projectId}"),
+            await UploadCoverAsync(client, $"/api/boards/{boardId}"),
+            (await UploadCardImageAsync(client, boardId, cardId)).GetProperty("url").GetString()
+        };
+
+        (await client.DeleteAsync($"/api/projects/{projectId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        urls.Should().OnlyContain(url => !UploadExists(url));
+        var boards = await client.GetFromJsonAsync<JsonElement>("/api/boards");
+        boards.GetArrayLength().Should().Be(0);
+    }
 }

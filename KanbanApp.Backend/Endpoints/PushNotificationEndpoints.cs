@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using KanbanApp.Backend.DTOs;
+using KanbanApp.Backend.Extensions;
 using KanbanApp.Backend.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,15 +33,13 @@ public static class PushNotificationEndpoints
             if (!IsPushServiceUrl(dto.Endpoint) || !IsValidKey(dto.Keys?.P256dh) || !IsValidKey(dto.Keys?.Auth))
                 return Results.BadRequest("Invalid push subscription.");
 
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
-            return Results.Ok(await pushService.SaveDeviceAsync(userId, dto));
+            return Results.Ok(await pushService.SaveDeviceAsync(user.GetUserId(), dto));
         });
 
         push.MapDelete("/subscriptions", async ([FromBody] DeletePushDeviceDto dto, ClaimsPrincipal user,
             IPushNotificationService pushService) =>
         {
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
-            await pushService.DeleteDeviceAsync(userId, dto.Endpoint);
+            await pushService.DeleteDeviceAsync(user.GetUserId(), dto.Endpoint);
             return Results.NoContent();
         });
     }

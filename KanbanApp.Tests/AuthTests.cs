@@ -151,4 +151,31 @@ public class AuthTests : TestBase
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task Logout_RevokesRefreshToken()
+    {
+        var client = await CreateAuthenticatedClientAsync("auth_logout3@test.com");
+        var loginRes = await client.PostAsJsonAsync("/login", new { email = "auth_logout3@test.com", password = "Test123!" });
+        var refreshToken = (await loginRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        await client.PostAsJsonAsync("/api/auth/logout", new { refreshToken });
+        var response = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task RefreshToken_UsedConcurrently_SucceedsOnlyOnce()
+    {
+        var client = await CreateAuthenticatedClientAsync("auth_refresh3@test.com");
+        var loginRes = await client.PostAsJsonAsync("/login", new { email = "auth_refresh3@test.com", password = "Test123!" });
+        var refreshToken = (await loginRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken })));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        responses.Count(r => r.StatusCode == HttpStatusCode.Unauthorized).Should().Be(9);
+    }
 }

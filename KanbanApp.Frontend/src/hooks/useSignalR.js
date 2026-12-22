@@ -1,15 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { HubConnectionState } from '@microsoft/signalr';
-import { getConnection, subscribeConnectionState, trackBoard, untrackBoard } from '../services/signalr';
+import { getConnection, trackBoard, untrackBoard } from '../services/signalr';
 
 export function useSignalR(boardId) {
     const connection = getConnection();
-    const [connectionState, setConnectionState] = useState(connection.state);
-
-    useEffect(() => {
-        const unsubscribe = subscribeConnectionState(setConnectionState);
-        return unsubscribe;
-    }, []);
 
     useEffect(() => {
         if (!boardId) return;
@@ -29,7 +23,6 @@ export function useSignalR(boardId) {
                 });
             }
             if (!active || connection.state !== HubConnectionState.Connected) return;
-            setConnectionState(HubConnectionState.Connected);
             trackBoard(boardId);
             await connection.invoke('JoinBoard', String(boardId));
         };
@@ -41,11 +34,7 @@ export function useSignalR(boardId) {
             untrackBoard(boardId);
             connection.invoke('LeaveBoard', String(boardId)).catch(() => {});
         };
-    }, [boardId]);
+    }, [boardId, connection]);
 
-    return {
-        connection,
-        isConnected: connectionState === HubConnectionState.Connected,
-        connectionState,
-    };
+    return { connection };
 }

@@ -1,58 +1,16 @@
-using KanbanApp.Backend.Data;
 using KanbanApp.Backend.Extensions;
 using KanbanApp.Backend.Endpoints;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDatabase(builder.Configuration, builder.Environment);
+builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddAuth(builder.Configuration);
 builder.Services.AddAppServices();
 builder.Services.AddSignalRServices();
 builder.Services.AddPushNotifications(builder.Configuration);
 builder.Services.AddSwagger();
-
-var configuredCorsOrigins = builder.Configuration
-    .GetSection("Cors:AllowedOrigins")
-    .GetChildren()
-    .Select(origin => origin.Value)
-    .Where(origin => !string.IsNullOrWhiteSpace(origin))
-    .Cast<string>();
-
-var configuredCorsOriginsFromValue = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
-    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-var configuredCorsOriginsFromAliases = new[]
-    {
-        "CORS_origins",
-        "CORS_ORIGINS",
-        "CorsOrigins"
-    }
-    .SelectMany(key => (builder.Configuration[key] ?? string.Empty)
-        .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-var corsOrigins = new[]
-    {
-        "http://localhost:5173",
-        "https://shellty-kanban.vercel.app",
-        "https://kanban.shellty.pl"
-    }
-    .Concat(configuredCorsOrigins)
-    .Concat(configuredCorsOriginsFromValue)
-    .Concat(configuredCorsOriginsFromAliases)
-    .Select(origin => origin.Trim().TrimEnd('/'))
-    .Where(origin => !string.IsNullOrWhiteSpace(origin))
-    .Distinct(StringComparer.OrdinalIgnoreCase)
-    .ToArray();
-
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins(corsOrigins)
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials());
-});
+builder.Services.AddFrontendCors(builder.Configuration);
 
 var app = builder.Build();
 
@@ -73,10 +31,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors("AllowFrontend");
+app.UseCors(CorsExtensions.FrontendPolicy);
 
-var rateLimitingDisabled = builder.Configuration["RateLimiting:Disabled"] == "true";
-if (!rateLimitingDisabled)
+if (!app.Configuration.GetValue<bool>("RateLimiting:Disabled"))
     app.UseRateLimiter();
 
 app.UseAuthentication();

@@ -7,17 +7,16 @@ import PrivacyPolicyModal from './components/PrivacyPolicyModal';
 import Toast from './components/Toast';
 import BackendWakeNotice from './components/BackendWakeNotice';
 import Sidebar from './components/Sidebar';
-import { useToast } from './hooks/useToast';
-import { useNavDock } from './hooks/useNavDock';
+import { DOCK_WIDTH, useNavDock } from './hooks/useNavDock';
 import { useIsMobile } from './hooks/useIsMobile';
-import { stopConnection } from './services/signalr';
-import { removePushSubscription } from './services/pushNotifications';
+import { signOut } from './services/auth';
+import { getAccessToken } from './services/session';
 
 function contentStyle(mode, collapsed, isMobile) {
     if (isMobile) return { marginLeft: 0, marginRight: 0, paddingBottom: '84px' };
     if (mode === 'bottom') return { marginLeft: 0, marginRight: 0, paddingBottom: '96px' };
     if (mode === 'floating') return { marginLeft: 0, marginRight: 0 };
-    const offset = (collapsed ? 76 : 240) + 24;
+    const offset = (collapsed ? DOCK_WIDTH.collapsed : DOCK_WIDTH.expanded) + 24;
     return mode === 'right'
         ? { marginLeft: 0, marginRight: offset }
         : { marginLeft: offset, marginRight: 0 };
@@ -28,26 +27,17 @@ export default function App() {
     const location = useLocation();
     const [user, setUser] = useState(null);
     const [privacyOpen, setPrivacyOpen] = useState(false);
-    const { title, actions } = useTopbar();
-    const { toasts, removeToast } = useToast();
+    const { title, actions, toasts, removeToast } = useTopbar();
     const dock = useNavDock();
     const isMobile = useIsMobile();
 
     useEffect(() => {
-        const token = localStorage.getItem('token');
-        if (!token) return;
+        if (!getAccessToken()) return;
         api.get('/api/users/me').then(res => setUser(res.data)).catch(() => {});
     }, [location.pathname]);
 
     const handleLogout = async () => {
-        await removePushSubscription().catch(() => {});
-        const refreshToken = localStorage.getItem('refreshToken');
-        if (refreshToken) {
-            await api.post('/api/auth/logout', { refreshToken }, { timeout: 3000 }).catch(() => {});
-        }
-        await stopConnection().catch(() => {});
-        localStorage.removeItem('token');
-        localStorage.removeItem('refreshToken');
+        await signOut();
         navigate('/login');
     };
 
@@ -72,7 +62,7 @@ export default function App() {
 
                     <div style={{ position: 'fixed', bottom: '24px', right: '24px', display: 'flex', flexDirection: 'column-reverse', gap: '8px', zIndex: 9999 }}>
                         {toasts.map(t => (
-                            <Toast key={t.id} message={t.message} onClose={() => removeToast(t.id)} />
+                            <Toast key={t.id} id={t.id} message={t.message} onClose={removeToast} />
                         ))}
                     </div>
 

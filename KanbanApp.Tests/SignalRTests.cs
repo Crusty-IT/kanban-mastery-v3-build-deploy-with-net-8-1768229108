@@ -9,16 +9,8 @@ public class SignalRTests : TestBase
 
     private async Task<(string Token, HttpClient Client)> CreateUserAsync(string email)
     {
-        var client = Factory.CreateClient();
-        const string password = "Test123!";
-        await client.PostAsJsonAsync("/register", new { email, password });
-        var loginRes = await client.PostAsJsonAsync("/login", new { email, password });
-        loginRes.EnsureSuccessStatusCode();
-        var data = await loginRes.Content.ReadFromJsonAsync<JsonElement>();
-        var token = data.GetProperty("accessToken").GetString()!;
-        client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        return (token, client);
+        var client = await CreateAuthenticatedClientAsync(email);
+        return (client.DefaultRequestHeaders.Authorization!.Parameter!, client);
     }
 
     private HubConnection BuildConnection(string? accessToken)
@@ -268,6 +260,44 @@ public class SignalRTests : TestBase
         {
             await conn1.StopAsync();
             await conn2.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ColumnChanges_BroadcastToBoard()
+    {
+        var (token, client) = await CreateUserAsync($"{Guid.NewGuid()}@test.com");
+        var boardId = await CreateBoardAsync(client, "Column Events Board");
+        var connection = await CreateSignalRConnectionAsync(token, boardId.ToString());
+
+        async Task<JsonElement> CaptureAsync(string eventName, Func<Task<HttpResponseMessage>> action)
+        {
+            var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var subscription = connection.On<JsonElement>(eventName, payload => received.TrySetResult(payload));
+            (await action()).EnsureSuccessStatusCode();
+            return await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        try
+        {
+            var columnsUrl = $"/api/boards/{boardId}/columns";
+            var created = await CaptureAsync("ColumnCreated", () => client.PostAsJsonAsync(columnsUrl, new { name = "To Do" }));
+            var columnId = created.GetProperty("column").GetProperty("id").GetInt32();
+            created.GetProperty("column").GetProperty("color").GetString().Should().Be("#00d4ff");
+            created.GetProperty("column").GetProperty("position").GetInt32().Should().Be(0);
+
+            var updated = await CaptureAsync("ColumnUpdated", () =>
+                client.PutAsJsonAsync($"{columnsUrl}/{columnId}", new { name = "Done", position = 3 }));
+            updated.GetProperty("column").GetProperty("name").GetString().Should().Be("Done");
+            updated.GetProperty("column").GetProperty("position").GetInt32().Should().Be(3);
+            updated.GetProperty("movedByUserId").GetString().Should().NotBeNullOrEmpty();
+
+            var deleted = await CaptureAsync("ColumnDeleted", () => client.DeleteAsync($"{columnsUrl}/{columnId}"));
+            deleted.GetProperty("columnId").GetInt32().Should().Be(columnId);
+        }
+        finally
+        {
+            await connection.StopAsync();
         }
     }
 }

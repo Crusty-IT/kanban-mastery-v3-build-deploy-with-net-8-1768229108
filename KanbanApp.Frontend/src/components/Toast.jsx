@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 
-export default function Toast({ message, duration = 3000, onClose }) {
+export default function Toast({ id, message, duration = 3000, onClose }) {
     const [visible, setVisible] = useState(false);
 
     useEffect(() => {
         const raf = requestAnimationFrame(() => setVisible(true));
         const fadeOut = setTimeout(() => setVisible(false), duration - 300);
-        const close = setTimeout(onClose, duration);
+        const close = setTimeout(() => onClose(id), duration);
         return () => {
             cancelAnimationFrame(raf);
             clearTimeout(fadeOut);
             clearTimeout(close);
         };
-    }, []);
+    }, [id, duration, onClose]);
 
     return (
         <div
@@ -36,7 +36,7 @@ export default function Toast({ message, duration = 3000, onClose }) {
         >
             {message}
             <button
-                onClick={onClose}
+                onClick={() => onClose(id)}
                 aria-label="Dismiss notification"
                 style={{
                     position: 'absolute',

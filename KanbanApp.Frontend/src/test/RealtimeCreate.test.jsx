@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../services/api';
 import { useSignalREvents } from '../hooks/useSignalREvents';
-import { TopbarProvider } from '../context/TopbarContext';
 import { useColumns } from '../hooks/useColumns';
 import { useCards } from '../hooks/useCards';
 
@@ -25,12 +24,11 @@ describe('realtime creation', () => {
 
         const { result } = renderHook(() => {
             const [board, setBoard] = useState({ columns: [] });
-            return { board, columns: useColumns(1, board, setBoard, {}) };
+            return { board, columns: useColumns(1, board, setBoard, vi.fn(), {}) };
         });
 
-        act(() => result.current.columns.setColumnName('To Do'));
         let request;
-        act(() => { request = result.current.columns.handleCreateColumn({ preventDefault() {} }); });
+        act(() => { request = result.current.columns.handleCreateColumn({ name: 'To Do', color: '#00d4ff' }); });
         act(() => broadcast('ColumnCreated', { column }));
         await act(async () => { resolvePost({ data: column }); await request; });
 
@@ -45,7 +43,7 @@ describe('realtime creation', () => {
         const { result } = renderHook(() => {
             const [board, setBoard] = useState({ columns: [{ id: 7, cards: [] }] });
             return { board, cards: useCards(1, board, setBoard, vi.fn(), {}) };
-        }, { wrapper: TopbarProvider });
+        });
 
         let request;
         act(() => { request = result.current.cards.handleCreateCard(7, 'Audit Card'); });

@@ -9,8 +9,12 @@ namespace KanbanApp.Tests;
 
 public class KanbanWebAppFactory : WebApplicationFactory<Program>
 {
+    private readonly string _webRoot = Directory.CreateTempSubdirectory("kanban-tests-").FullName;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseWebRoot(_webRoot);
+
         builder.ConfigureAppConfiguration(config =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -38,13 +42,13 @@ public class KanbanWebAppFactory : WebApplicationFactory<Program>
             var dbName = Guid.NewGuid().ToString();
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseInMemoryDatabase(dbName));
-
-            var rateLimiter = services.FirstOrDefault(d =>
-                d.ServiceType.FullName != null &&
-                d.ServiceType.FullName.Contains("RateLimiter"));
-
-            if (rateLimiter != null)
-                services.Remove(rateLimiter);
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing && Directory.Exists(_webRoot))
+            Directory.Delete(_webRoot, recursive: true);
     }
 }

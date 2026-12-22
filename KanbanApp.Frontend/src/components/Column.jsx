@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { Droppable, Draggable } from '@hello-pangea/dnd';
+import { DEFAULT_COLOR } from '../utils/colors';
 import Card from './Card';
+import ConfirmDialog from './ConfirmDialog';
 
 export default function Column({
-                                   column,
-                                   index,
-                                   onCreateCard,
-                                   onEdit,
-                                   onDelete,
-                                   onUpdateCard,
-                                   onDeleteCard,
-                                   onUploadCardImage,
-                                   onDeleteCardImage,
-                                   boardMembers,
-                                   editingByCard = {},
-                                   onStartEditingCard,
-                                   onStopEditingCard
-                               }) {
+    column,
+    index,
+    onCreateCard,
+    onEdit,
+    onDelete,
+    onUpdateCard,
+    onDeleteCard,
+    onUploadCardImage,
+    onDeleteCardImage,
+    boardMembers,
+    editingByCard,
+    onStartEditingCard,
+    onStopEditingCard
+}) {
     const [showForm, setShowForm] = useState(false);
     const [title, setTitle] = useState('');
     const [showConfirmClear, setShowConfirmClear] = useState(false);
-    const color = column.color || '#00d4ff';
+    const color = column.color || DEFAULT_COLOR;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -34,8 +36,16 @@ export default function Column({
         if (column.cards.length > 0) {
             setShowConfirmClear(true);
         } else {
-            onDelete(column.id);
+            onDelete(column);
         }
+    };
+
+    const handleClearAndDelete = async () => {
+        for (const card of column.cards) {
+            await onDeleteCard(card.id);
+        }
+        setShowConfirmClear(false);
+        onDelete(column);
     };
 
     return (
@@ -156,28 +166,13 @@ export default function Column({
                     </div>
 
                     {showConfirmClear && (
-                        <div className="modal-overlay" onClick={() => setShowConfirmClear(false)}>
-                            <div className="modal-box" onClick={e => e.stopPropagation()} style={{ maxWidth: '380px', textAlign: 'center' }}>
-                                <p style={{ fontSize: '15px', marginBottom: '8px', color: 'var(--text-primary)' }}>
-                                    Column "{column.name}" has {column.cards.length} card(s).
-                                </p>
-                                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-                                    You must remove all cards before deleting the column. Clear all cards first?
-                                </p>
-                                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                                    <button className="btn-danger" onClick={async () => {
-                                        for (const card of column.cards) {
-                                            await onDeleteCard(card.id);
-                                        }
-                                        setShowConfirmClear(false);
-                                        onDelete(column.id);
-                                    }}>
-                                        Clear All & Delete Column
-                                    </button>
-                                    <button className="btn-secondary" onClick={() => setShowConfirmClear(false)}>Cancel</button>
-                                </div>
-                            </div>
-                        </div>
+                        <ConfirmDialog
+                            title="Delete Column"
+                            message={`Column "${column.name}" has ${column.cards.length} card(s). You must remove all cards before deleting the column. Clear all cards first?`}
+                            confirmLabel="Clear All & Delete Column"
+                            onConfirm={handleClearAndDelete}
+                            onCancel={() => setShowConfirmClear(false)}
+                        />
                     )}
                 </>
             )}

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearSession, getAccessToken, getRefreshToken, saveSession } from './session';
 
 const normalizeBaseUrl = url => url ? url.replace(/\/+$/, '') : undefined;
 
@@ -17,13 +18,12 @@ let refreshPromise;
 
 function refreshSession() {
     if (!refreshPromise) {
-        const refreshToken = localStorage.getItem('refreshToken');
+        const refreshToken = getRefreshToken();
         if (!refreshToken) return Promise.reject(new Error('No refresh token'));
 
         refreshPromise = axios.post(`${BASE_URL}/api/auth/refresh`, { refreshToken })
             .then(({ data }) => {
-                localStorage.setItem('token', data.accessToken);
-                localStorage.setItem('refreshToken', data.refreshToken);
+                saveSession(data);
                 return data;
             })
             .finally(() => { refreshPromise = null; });
@@ -33,7 +33,7 @@ function refreshSession() {
 }
 
 api.interceptors.request.use(config => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
     return config;
 });
@@ -54,8 +54,7 @@ api.interceptors.response.use(
                 }
                 return api(original);
             } catch {
-                localStorage.removeItem('token');
-                localStorage.removeItem('refreshToken');
+                clearSession();
                 window.location.reload();
             }
         }

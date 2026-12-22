@@ -1,211 +1,99 @@
 import api from '../services/api';
-import { useTopbar } from '../context/TopbarContext';
+import { uploadImage } from '../services/images';
+import { getCurrentUserId } from '../services/session';
+import { addCard, findCard, moveCard, removeCard, updateCard } from '../utils/board';
+import { getErrorMessage } from '../utils/errors';
 import { useSignalREvents } from './useSignalREvents';
-import { getCurrentUserId } from '../services/signalr';
 
-export function useCards(boardId, board, setBoard, setError, connection) {
-    const { fetchNotifications } = useTopbar();
+export function useCards(boardId, board, updateBoard, showError, connection) {
+    const cardsUrl = `/api/boards/${boardId}/cards`;
 
     useSignalREvents({
         connection,
         eventName: 'CardMoved',
-        handler: ({ cardId, fromColumnId, toColumnId, newPosition, movedByUserId }) => {
+        handler: ({ cardId, toColumnId, newPosition, movedByUserId }) => {
             if (movedByUserId && movedByUserId === getCurrentUserId()) return;
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const fromCol = updated.columns.find(c => c.id === fromColumnId);
-                const toCol = updated.columns.find(c => c.id === toColumnId);
-                if (!fromCol || !toCol) return prev;
-                const idx = fromCol.cards.findIndex(c => c.id === cardId);
-                if (idx === -1) return prev;
-                const [card] = fromCol.cards.splice(idx, 1);
-                fromCol.cards.forEach((c, i) => { c.position = i; });
-                const insertAt = Math.max(0, Math.min(newPosition, toCol.cards.length));
-                toCol.cards.splice(insertAt, 0, card);
-                toCol.cards.forEach((c, i) => { c.position = i; });
-                return updated;
-            });
+            updateBoard(prev => moveCard(prev, cardId, toColumnId, newPosition));
         },
     });
 
     useSignalREvents({
         connection,
         eventName: 'CardCreated',
-        handler: ({ card, columnId }) => {
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const col = updated.columns.find(c => c.id === columnId);
-                if (!col) return prev;
-                const existingIdx = col.cards.findIndex(c => c.id === card.id);
-                if (existingIdx !== -1) {
-                    col.cards[existingIdx] = { ...col.cards[existingIdx], ...card };
-                } else {
-                    col.cards.push(card);
-                }
-                return updated;
-            });
-        },
+        handler: ({ card, columnId }) => updateBoard(prev => addCard(prev, columnId, card)),
     });
 
     useSignalREvents({
         connection,
         eventName: 'CardUpdated',
-        handler: ({ card }) => {
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const target = updated.columns.flatMap(c => c.cards).find(c => c.id === card.id);
-                if (target) Object.assign(target, card);
-                return updated;
-            });
-        },
+        handler: ({ card }) => updateBoard(prev => updateCard(prev, card.id, card)),
     });
 
     useSignalREvents({
         connection,
         eventName: 'CardDeleted',
-        handler: ({ cardId }) => {
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                updated.columns.forEach(col => {
-                    col.cards = col.cards.filter(c => c.id !== cardId);
-                });
-                return updated;
-            });
-        },
+        handler: ({ cardId }) => updateBoard(prev => removeCard(prev, cardId)),
     });
 
     useSignalREvents({
         connection,
         eventName: 'CardAssigned',
-        handler: ({ cardId, assignedToUserId }) => {
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const card = updated.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-                if (card) card.assignedToUserId = assignedToUserId;
-                return updated;
-            });
-        },
+        handler: ({ cardId, assignedToUserId }) =>
+            updateBoard(prev => updateCard(prev, cardId, { assignedToUserId })),
     });
 
     const handleCreateCard = async (columnId, title) => {
         try {
-            const response = await api.post(`/api/boards/${boardId}/cards`, { title, columnId });
-            setBoard(prev => {
-                if (prev.columns.some(col => col.cards.some(card => card.id === response.data.id))) return prev;
-                const updated = JSON.parse(JSON.stringify(prev));
-                const col = updated.columns.find(c => c.id === columnId);
-                col.cards.push(response.data);
-                return updated;
-            });
+            const response = await api.post(cardsUrl, { title, columnId });
+            updateBoard(prev => addCard(prev, columnId, response.data));
         } catch {
-            setError('Failed to create card');
-            setTimeout(() => setError(null), 3000);
+            showError('Failed to create card');
         }
     };
 
-    const handleUpdateCard = async (cardId, data) => {
+    const handleUpdateCard = async (cardId, values) => {
+        const card = findCard(board, cardId);
+        if (!card) {
+            showError('Card not found');
+            return;
+        }
+
         try {
-            const card = board.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-            if (!card) {
-                setError('Card not found');
-                setTimeout(() => setError(null), 3000);
-                return;
-            }
-
-            const payload = {
-                title: data.title,
-                description: data.description,
-                columnId: data.columnId ?? card.columnId,
-                assignedToUserId: data.assignedToUserId,
-                dueDate: data.dueDate,
-                priority: data.priority
-            };
-
-            const response = await api.put(`/api/boards/${boardId}/cards/${cardId}`, payload);
-
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const target = updated.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-                if (target) Object.assign(target, response.data);
-                return updated;
-            });
+            const response = await api.put(`${cardsUrl}/${cardId}`, { ...values, columnId: card.columnId });
+            updateBoard(prev => updateCard(prev, cardId, response.data));
         } catch (err) {
-            console.error('Update card error:', err);
-            setError(err.response?.data?.message || 'Failed to update card');
-            setTimeout(() => setError(null), 3000);
+            showError(getErrorMessage(err, 'Failed to update card'));
         }
     };
 
     const handleUploadCardImage = async (cardId, file, position) => {
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-            const qs = position ? `?position=${encodeURIComponent(position)}` : '';
-            const response = await api.post(`/api/boards/${boardId}/cards/${cardId}/images${qs}`, formData);
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const card = updated.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-                if (card) {
-                    card.images = [...(card.images || []), response.data];
-                }
-                return updated;
-            });
-            return response.data;
+            const image = await uploadImage(`${cardsUrl}/${cardId}/images`, file, position);
+            updateBoard(prev => updateCard(prev, cardId, { images: [...findCard(prev, cardId)?.images ?? [], image] }));
         } catch (err) {
-            setError(err.response?.data || 'Failed to upload image');
-            setTimeout(() => setError(null), 3000);
-            return null;
+            showError(getErrorMessage(err, 'Failed to upload image'));
         }
     };
 
     const handleDeleteCardImage = async (cardId, imageId) => {
         try {
-            await api.delete(`/api/boards/${boardId}/cards/${cardId}/images/${imageId}`);
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const card = updated.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-                if (card) {
-                    card.images = (card.images || []).filter(image => image.id !== imageId);
-                }
-                return updated;
-            });
+            await api.delete(`${cardsUrl}/${cardId}/images/${imageId}`);
+            updateBoard(prev => updateCard(prev, cardId, {
+                images: (findCard(prev, cardId)?.images ?? []).filter(image => image.id !== imageId)
+            }));
         } catch {
-            setError('Failed to delete image');
-            setTimeout(() => setError(null), 3000);
+            showError('Failed to delete image');
         }
     };
 
     const handleDeleteCard = async (cardId) => {
         try {
-            await api.delete(`/api/boards/${boardId}/cards/${cardId}`);
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                updated.columns.forEach(col => {
-                    col.cards = col.cards.filter(c => c.id !== cardId);
-                });
-                return updated;
-            });
+            await api.delete(`${cardsUrl}/${cardId}`);
+            updateBoard(prev => removeCard(prev, cardId));
         } catch {
-            setError('Failed to delete card');
-            setTimeout(() => setError(null), 3000);
+            showError('Failed to delete card');
         }
     };
 
-    const handleAssignCard = async (cardId, userId) => {
-        try {
-            await api.put(`/api/boards/${boardId}/cards/${cardId}/assign`, { userId });
-            await fetchNotifications();
-            setBoard(prev => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const card = updated.columns.flatMap(c => c.cards).find(c => c.id === cardId);
-                if (card) card.assignedToUserId = userId;
-                return updated;
-            });
-        } catch {
-            setError('Failed to assign card');
-            setTimeout(() => setError(null), 3000);
-        }
-    };
-
-    return { handleCreateCard, handleUpdateCard, handleDeleteCard, handleAssignCard, handleUploadCardImage, handleDeleteCardImage };
+    return { handleCreateCard, handleUpdateCard, handleDeleteCard, handleUploadCardImage, handleDeleteCardImage };
 }

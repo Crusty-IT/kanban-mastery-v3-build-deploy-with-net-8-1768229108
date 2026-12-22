@@ -163,4 +163,35 @@ public class ColumnTests : TestBase
         var data = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("#ef4444", data.GetProperty("color").GetString());
     }
+
+    [Fact]
+    public async Task ClearColumnCards_RemovesTheirImageFiles()
+    {
+        var client = await CreateAuthenticatedClientAsync("col_clear_files@test.com");
+        var boardId = await CreateBoardAsync(client, "Test Board");
+        var colId = await CreateColumnAsync(client, boardId, "With Cards");
+        var cardId = await CreateCardAsync(client, boardId, colId, "Card");
+        var url = (await UploadCardImageAsync(client, boardId, cardId)).GetProperty("url").GetString();
+
+        await client.DeleteAsync($"/api/boards/{boardId}/columns/{colId}/cards");
+
+        UploadExists(url).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ClearColumnCards_OfAnotherBoard_KeepsCards()
+    {
+        var owner = await CreateAuthenticatedClientAsync("col_clear_owner@test.com");
+        var boardId = await CreateBoardAsync(owner, "Protected Board");
+        var colId = await CreateColumnAsync(owner, boardId, "Protected");
+        await CreateCardAsync(owner, boardId, colId, "Card");
+        var attacker = await CreateAuthenticatedClientAsync("col_clear_attacker@test.com");
+        var attackerBoardId = await CreateBoardAsync(attacker, "Attacker Board");
+
+        var response = await attacker.DeleteAsync($"/api/boards/{attackerBoardId}/columns/{colId}/cards");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var board = await owner.GetFromJsonAsync<JsonElement>($"/api/boards/{boardId}");
+        board.GetProperty("columns")[0].GetProperty("cards").GetArrayLength().Should().Be(1);
+    }
 }

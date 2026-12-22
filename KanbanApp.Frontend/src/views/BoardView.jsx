@@ -1,124 +1,40 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable } from '@hello-pangea/dnd';
-import api, { assetUrl } from '../services/api';
 import Column from '../components/Column';
 import ColumnForm from '../components/ColumnForm';
+import ConfirmDialog from '../components/ConfirmDialog';
 import InviteModal from '../components/InviteModal';
+import MembersModal from '../components/MembersModal';
 import { useBoardData } from '../hooks/useBoardData';
+import { useBoardPresence } from '../hooks/useBoardPresence';
 import { useColumns } from '../hooks/useColumns';
 import { useCards } from '../hooks/useCards';
 import { useCardSearch } from '../hooks/useCardSearch';
 import { useDragDrop } from '../hooks/useDragDrop';
 import { useBoardTopbar } from '../hooks/useBoardTopbar';
 import { useSignalR } from '../hooks/useSignalR';
-import { useSignalREvents } from '../hooks/useSignalREvents';
-import { getCurrentUserId } from '../services/signalr';
+import { useTransientError } from '../hooks/useTransientError';
+import { sortColumns } from '../utils/board';
 
 export default function BoardView() {
     const { boardId } = useParams();
     const navigate = useNavigate();
     const [showInvite, setShowInvite] = useState(false);
     const [showMembers, setShowMembers] = useState(false);
-    const [projectMembers, setProjectMembers] = useState([]);
-    const [error, setError] = useState(null);
+    const [showColumnForm, setShowColumnForm] = useState(false);
+    const [editingColumn, setEditingColumn] = useState(null);
+    const [pendingDeleteColumn, setPendingDeleteColumn] = useState(null);
     const [filterUserId, setFilterUserId] = useState('');
-    const [presenceState, setPresenceState] = useState({ boardId: null, users: [] });
-    const [editingState, setEditingState] = useState({ boardId: null, byCard: {} });
+    const { error, showError } = useTransientError();
 
-    const { board, setBoard, boardMembers, loading, fetchError, refreshMembers } = useBoardData(boardId);
+    const { board, updateBoard, boardMembers, loading, fetchError, refreshMembers } = useBoardData(boardId);
     const { connection } = useSignalR(boardId);
-    const { handleDragEnd } = useDragDrop(boardId, board, setBoard, setError);
-    const columns = useColumns(boardId, board, setBoard, connection);
-    const { handleCreateCard, handleUpdateCard, handleDeleteCard, handleAssignCard, handleUploadCardImage, handleDeleteCardImage } = useCards(boardId, board, setBoard, setError, connection);
-    const { searchQuery, setSearchQuery, searchResults, handleSearch, clearSearch } = useCardSearch(boardId, setError);
-    const currentUserId = getCurrentUserId();
-    const projectId = board?.projectId;
-    const presenceUsers = presenceState.boardId === boardId ? presenceState.users : [];
-    const editingByCard = editingState.boardId === boardId ? editingState.byCard : {};
-
-    useSignalREvents({
-        connection,
-        eventName: 'PresenceUpdated',
-        handler: (users) => {
-            setPresenceState({ boardId, users: Array.isArray(users) ? users : [] });
-        },
-    });
-
-    useSignalREvents({
-        connection,
-        eventName: 'CardEditingStarted',
-        handler: ({ cardId, userId, userName }) => {
-            if (userId && userId === currentUserId) return;
-            setEditingState(prev => {
-                const byCard = prev.boardId === boardId ? prev.byCard : {};
-                return {
-                    boardId,
-                    byCard: {
-                        ...byCard,
-                        [cardId]: { userId, userName: userName || 'Someone' }
-                    }
-                };
-            });
-        },
-    });
-
-    useSignalREvents({
-        connection,
-        eventName: 'CardEditingStopped',
-        handler: ({ cardId, userId }) => {
-            setEditingState(prev => {
-                if (prev.boardId !== boardId) return prev;
-                if (!prev.byCard[cardId] || (userId && prev.byCard[cardId].userId !== userId)) return prev;
-                const next = { ...prev.byCard };
-                delete next[cardId];
-                return { boardId, byCard: next };
-            });
-        },
-    });
-
-    const startEditingCard = useCallback((cardId) => {
-        connection.invoke('StartEditingCard', String(boardId), cardId).catch(() => {});
-    }, [boardId, connection]);
-
-    const stopEditingCard = useCallback((cardId) => {
-        connection.invoke('StopEditingCard', String(boardId), cardId).catch(() => {});
-    }, [boardId, connection]);
-
-    const handleInvite = async (email) => {
-        try {
-            await api.post(`/api/boards/${boardId}/members`, { email });
-            await refreshMembers();
-            return { success: true, message: 'User invited successfully!' };
-        } catch (err) {
-            return { success: false, message: err.response?.data || 'Failed to invite user' };
-        }
-    };
-
-    const fetchProjectMembers = useCallback(async () => {
-        if (!projectId) return;
-        try {
-            const response = await api.get(`/api/projects/${projectId}/members`);
-            setProjectMembers(response.data);
-        } catch (err) {
-            console.error('Failed to fetch project members', err);
-        }
-    }, [projectId]);
-
-    const openMembers = useCallback(() => {
-        setShowMembers(true);
-        fetchProjectMembers();
-    }, [fetchProjectMembers]);
-
-    const handleRemoveMember = async (memberId) => {
-        if (!projectId) return;
-        try {
-            await api.delete(`/api/projects/${projectId}/members/${memberId}`);
-            setProjectMembers(prev => prev.filter(m => m.userId !== memberId));
-        } catch {
-            setError('Failed to remove member');
-        }
-    };
+    const { presenceUsers, editingByCard, startEditingCard, stopEditingCard } = useBoardPresence(boardId, connection);
+    const { handleDragEnd } = useDragDrop(boardId, board, updateBoard, showError);
+    const { handleCreateColumn, handleUpdateColumn, handleDeleteColumn } = useColumns(boardId, board, updateBoard, showError, connection);
+    const { handleCreateCard, handleUpdateCard, handleDeleteCard, handleUploadCardImage, handleDeleteCardImage } = useCards(boardId, board, updateBoard, showError, connection);
+    const { searchQuery, setSearchQuery, searchResults, handleSearch, clearSearch } = useCardSearch(boardId, showError);
 
     useBoardTopbar({
         board,
@@ -131,9 +47,26 @@ export default function BoardView() {
         clearSearch,
         navigate,
         setShowInvite,
-        setShowMembers: openMembers,
+        setShowMembers,
         presenceUsers
     });
+
+    const openColumnForm = (column = null) => {
+        setEditingColumn(column);
+        setShowColumnForm(true);
+    };
+
+    const handleColumnSubmit = async (values) => {
+        const saved = editingColumn
+            ? await handleUpdateColumn(editingColumn.id, values)
+            : await handleCreateColumn(values);
+        if (saved) setShowColumnForm(false);
+    };
+
+    const handleDeleteColumnConfirmed = async () => {
+        await handleDeleteColumn(pendingDeleteColumn.id);
+        setPendingDeleteColumn(null);
+    };
 
     if (loading) return <div className="loading">Loading board...</div>;
     if (fetchError) return (
@@ -141,19 +74,12 @@ export default function BoardView() {
             <p className="error-msg">Failed to load board. Please refresh the page or try again later.</p>
         </div>
     );
-    if (!board) return <div className="page-content"><p>Board not found.</p></div>;
 
-    const sortedColumns = [...board.columns].sort((a, b) => a.position - b.position);
-    const filteredColumns = sortedColumns.map(col => ({
-        ...col,
-        cards: col.cards.filter(card => {
-            const matchesUser = filterUserId ? card.assignedToUserId === filterUserId : true;
-            const matchesSearch = searchResults ? searchResults.some(r => r.id === card.id) : true;
-            return matchesUser && matchesSearch;
-        })
-    }));
-
-    const pendingDeleteColumn = board.columns.find(c => c.id === columns.pendingDeleteColumnId);
+    const isVisible = (card) =>
+        (!filterUserId || card.assignedToUserId === filterUserId) &&
+        (!searchResults || searchResults.some(r => r.id === card.id));
+    const visibleColumns = sortColumns(board.columns)
+        .map(column => ({ ...column, cards: column.cards.filter(isVisible) }));
 
     return (
         <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
@@ -178,19 +104,18 @@ export default function BoardView() {
                     <Droppable droppableId="board" type="COLUMN" direction="horizontal">
                         {(provided) => (
                             <div ref={provided.innerRef} {...provided.droppableProps} style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
-                                {filteredColumns.map((column, index) => (
+                                {visibleColumns.map((column, index) => (
                                     <Column
                                         key={column.id}
                                         column={column}
                                         index={index}
                                         onCreateCard={handleCreateCard}
-                                        onEdit={columns.handleEditColumn}
-                                        onDelete={columns.handleDeleteColumn}
+                                        onEdit={openColumnForm}
+                                        onDelete={setPendingDeleteColumn}
                                         onUpdateCard={handleUpdateCard}
                                         onDeleteCard={handleDeleteCard}
                                         onUploadCardImage={handleUploadCardImage}
                                         onDeleteCardImage={handleDeleteCardImage}
-                                        onAssignCard={handleAssignCard}
                                         boardMembers={boardMembers}
                                         editingByCard={editingByCard}
                                         onStartEditingCard={startEditingCard}
@@ -203,72 +128,40 @@ export default function BoardView() {
                     </Droppable>
                 </DragDropContext>
 
-                {columns.showColumnForm ? (
+                {showColumnForm ? (
                     <ColumnForm
-                        columnName={columns.columnName}
-                        setColumnName={columns.setColumnName}
-                        columnColor={columns.columnColor}
-                        setColumnColor={columns.setColumnColor}
-                        isEditing={columns.isEditingColumn}
-                        onSubmit={columns.isEditingColumn ? columns.handleUpdateColumn : columns.handleCreateColumn}
-                        onClose={columns.closeColumnForm}
-                        COLORS={columns.COLORS}
+                        key={editingColumn?.id ?? 'new'}
+                        column={editingColumn}
+                        onSubmit={handleColumnSubmit}
+                        onClose={() => setShowColumnForm(false)}
                     />
                 ) : (
-                    <button className="btn-secondary" onClick={() => columns.setShowColumnForm(true)} style={{ minWidth: '360px', flexShrink: 0, padding: '14px' }}>
+                    <button className="btn-secondary" onClick={() => openColumnForm()} style={{ minWidth: '360px', flexShrink: 0, padding: '14px' }}>
                         + Add Column
                     </button>
                 )}
             </div>
 
-            {columns.showConfirmDelete && (
-                <div className="modal-overlay" onClick={() => columns.setShowConfirmDelete(false)}>
-                    <div className="modal-box" onClick={e => e.stopPropagation()} style={{ maxWidth: '360px', textAlign: 'center' }}>
-                        <p style={{ fontSize: '15px', marginBottom: '20px', color: 'var(--text-primary)' }}>
-                            Delete column "{pendingDeleteColumn?.name}"? This cannot be undone.
-                        </p>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                            <button className="btn-danger" onClick={columns.confirmDeleteColumn}>Delete</button>
-                            <button className="btn-secondary" onClick={() => columns.setShowConfirmDelete(false)}>Cancel</button>
-                        </div>
-                    </div>
-                </div>
+            {pendingDeleteColumn && (
+                <ConfirmDialog
+                    title="Delete Column"
+                    message={`Delete column "${pendingDeleteColumn.name}"? This cannot be undone.`}
+                    onConfirm={handleDeleteColumnConfirmed}
+                    onCancel={() => setPendingDeleteColumn(null)}
+                />
             )}
 
-            <InviteModal isOpen={showInvite} onClose={() => setShowInvite(false)} onInvite={handleInvite} />
+            {showInvite && (
+                <InviteModal
+                    title="Invite Member"
+                    membersUrl={`/api/boards/${boardId}/members`}
+                    onInvited={refreshMembers}
+                    onClose={() => setShowInvite(false)}
+                />
+            )}
 
-            {showMembers && projectId && (
-                <div className="modal-overlay" onClick={() => setShowMembers(false)}>
-                    <div className="modal-box" onClick={e => e.stopPropagation()}>
-                        <h2>Project Members</h2>
-                        {projectMembers.length === 0 ? (
-                            <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>No members yet.</p>
-                        ) : (
-                            <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                {projectMembers.map(m => (
-                                    <li key={m.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                            {m.profilePictureUrl
-                                                ? <img src={assetUrl(m.profilePictureUrl)} alt="" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
-                                                : <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px' }}>👤</div>
-                                            }
-                                            <div>
-                                                <div style={{ fontSize: '13px', fontWeight: 500 }}>{m.userName}</div>
-                                                <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{m.role}</div>
-                                            </div>
-                                        </div>
-                                        {board.isOwner && (
-                                            <button className="btn-danger" onClick={() => handleRemoveMember(m.userId)} style={{ padding: '2px 8px', fontSize: '12px' }}>Remove</button>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        <div className="modal-actions">
-                            <button className="btn-secondary" onClick={() => setShowMembers(false)}>Close</button>
-                        </div>
-                    </div>
-                </div>
+            {showMembers && (
+                <MembersModal projectId={board.projectId} canRemove={board.isOwner} onClose={() => setShowMembers(false)} />
             )}
         </div>
     );

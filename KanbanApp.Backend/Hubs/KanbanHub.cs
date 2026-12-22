@@ -1,38 +1,37 @@
 using System.Security.Claims;
-using KanbanApp.Backend.Data;
+using KanbanApp.Backend.Extensions;
+using KanbanApp.Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KanbanApp.Backend.Hubs;
 
 [Authorize]
-public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logger, ApplicationDbContext db) : Hub
+public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logger, IBoardService boardService) : Hub
 {
-    // S6: only board members may join the real-time group for that board
     public async Task JoinBoard(string boardId)
     {
-        if (!int.TryParse(boardId, out var id)) return;
-        if (!await IsBoardMemberAsync(id)) return;
+        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"board-{boardId}");
-        await presenceTracker.UserJoined(boardId, Context.ConnectionId, UserId, UserName);
-        await SendPresenceUpdate(boardId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, BoardGroup.Name(id));
+        presenceTracker.UserJoined(id, Context.ConnectionId, UserId, UserName);
+        await SendPresenceUpdate(id);
     }
 
     public async Task LeaveBoard(string boardId)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"board-{boardId}");
-        await presenceTracker.UserLeft(boardId, Context.ConnectionId);
-        await SendPresenceUpdate(boardId);
+        if (!int.TryParse(boardId, out var id)) return;
+
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, BoardGroup.Name(id));
+        presenceTracker.UserLeft(id, Context.ConnectionId);
+        await SendPresenceUpdate(id);
     }
 
     public async Task StartEditingCard(string boardId, int cardId)
     {
-        if (!int.TryParse(boardId, out var id)) return;
-        if (!await IsBoardMemberAsync(id)) return;
+        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
 
-        await Clients.Group($"board-{boardId}").SendAsync("CardEditingStarted", new
+        await Clients.Board(id).SendAsync("CardEditingStarted", new
         {
             cardId,
             userId = UserId,
@@ -42,10 +41,9 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
 
     public async Task StopEditingCard(string boardId, int cardId)
     {
-        if (!int.TryParse(boardId, out var id)) return;
-        if (!await IsBoardMemberAsync(id)) return;
+        if (await GetMemberBoardIdAsync(boardId) is not { } id) return;
 
-        await Clients.Group($"board-{boardId}").SendAsync("CardEditingStopped", new
+        await Clients.Board(id).SendAsync("CardEditingStopped", new
         {
             cardId,
             userId = UserId
@@ -60,28 +58,22 @@ public class KanbanHub(PresenceTracker presenceTracker, ILogger<KanbanHub> logge
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        var boards = await presenceTracker.GetBoardsForConnection(Context.ConnectionId);
-        foreach (var boardId in boards)
+        foreach (var boardId in presenceTracker.GetBoardsForConnection(Context.ConnectionId))
         {
-            await presenceTracker.UserLeft(boardId, Context.ConnectionId);
+            presenceTracker.UserLeft(boardId, Context.ConnectionId);
             await SendPresenceUpdate(boardId);
         }
         await base.OnDisconnectedAsync(exception);
     }
 
-    private async Task SendPresenceUpdate(string boardId)
-    {
-        var users = await presenceTracker.GetUsersOnBoard(boardId);
-        await Clients.Group($"board-{boardId}").SendAsync(
+    private Task SendPresenceUpdate(int boardId)
+        => Clients.Board(boardId).SendAsync(
             "PresenceUpdated",
-            users.Select(u => new { userId = u.UserId, userName = u.UserName }));
-    }
+            presenceTracker.GetUsersOnBoard(boardId).Select(u => new { userId = u.UserId, userName = u.UserName }));
 
-    private async Task<bool> IsBoardMemberAsync(int boardId)
-    {
-        return await db.BoardMembers.AnyAsync(m => m.BoardId == boardId && m.UserId == UserId);
-    }
+    private async Task<int?> GetMemberBoardIdAsync(string boardId)
+        => int.TryParse(boardId, out var id) && await boardService.IsMemberAsync(id, UserId) ? id : null;
 
-    private string UserId => Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+    private string UserId => Context.User!.GetUserId();
     private string UserName => Context.User?.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
 }

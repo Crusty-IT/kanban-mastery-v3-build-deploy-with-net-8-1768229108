@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import api from '../services/api';
 
-export function useCardSearch(boardId, setError) {
+export function useCardSearch(boardId, showError) {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState(null);
 
@@ -13,10 +13,9 @@ export function useCardSearch(boardId, setError) {
             });
             setSearchResults(res.data);
         } catch {
-            setError('Search failed');
-            setTimeout(() => setError(null), 3000);
+            showError('Search failed');
         }
-    }, [boardId, searchQuery, setError]);
+    }, [boardId, searchQuery, showError]);
 
     const clearSearch = useCallback(() => {
         setSearchQuery('');

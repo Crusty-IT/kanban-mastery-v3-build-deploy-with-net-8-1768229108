@@ -3,19 +3,19 @@ import { useTopbar } from '../context/TopbarContext';
 import PresenceBar from '../components/PresenceBar';
 
 export function useBoardTopbar({
-                                   board,
-                                   boardMembers,
-                                   filterUserId,
-                                   setFilterUserId,
-                                   searchQuery,
-                                   setSearchQuery,
-                                   handleSearch,
-                                   clearSearch,
-                                   navigate,
-                                   setShowInvite,
-                                   setShowMembers,
-                                   presenceUsers = []
-                               }) {
+    board,
+    boardMembers,
+    filterUserId,
+    setFilterUserId,
+    searchQuery,
+    setSearchQuery,
+    handleSearch,
+    clearSearch,
+    navigate,
+    setShowInvite,
+    setShowMembers,
+    presenceUsers
+}) {
     const { setTitle, setActions } = useTopbar();
 
     useEffect(() => {
