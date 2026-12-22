@@ -11,17 +11,15 @@ public static class AppServicesExtensions
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<ICardService, CardService>();
+        services.AddScoped<IColumnService, ColumnService>();
+        services.AddScoped<IProjectService, ProjectService>();
+        services.AddScoped<ITokenService, TokenService>();
+        services.AddSingleton<ImageStorage>();
 
-        services.AddAuthorization(options =>
-        {
-            options.AddPolicy("IsBoardOwner", policy =>
-                policy.Requirements.Add(new IsBoardOwnerRequirement()));
-            options.AddPolicy("IsBoardMember", policy =>
-                policy.Requirements.Add(new IsBoardMemberRequirement()));
-        });
-
-        services.AddScoped<IAuthorizationHandler, IsBoardOwnerHandler>();
-        services.AddScoped<IAuthorizationHandler, IsBoardMemberHandler>();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(BoardPolicies.Member, policy => policy.AddRequirements(new BoardAccessRequirement(OwnerOnly: false)))
+            .AddPolicy(BoardPolicies.Owner, policy => policy.AddRequirements(new BoardAccessRequirement(OwnerOnly: true)));
+        services.AddScoped<IAuthorizationHandler, BoardAccessHandler>();
 
         return services;
     }

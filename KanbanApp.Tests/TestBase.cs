@@ -1,4 +1,7 @@
-﻿namespace KanbanApp.Tests;
+﻿using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Hosting;
+
+namespace KanbanApp.Tests;
 
 public abstract class TestBase : IClassFixture<KanbanWebAppFactory>
 {
@@ -25,9 +28,36 @@ public abstract class TestBase : IClassFixture<KanbanWebAppFactory>
         var token = tokenData.GetProperty("accessToken").GetString()!;
 
         client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            new AuthenticationHeaderValue("Bearer", token);
 
         return client;
+    }
+
+    protected bool UploadExists(string? url)
+    {
+        var webRoot = Factory.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath;
+        return File.Exists(Path.Combine(webRoot, url!.TrimStart('/')));
+    }
+
+    protected static MultipartFormDataContent CreatePngContent(string fileName = "image.png")
+    {
+        var image = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        return new MultipartFormDataContent { { image, "file", fileName } };
+    }
+
+    protected static async Task<string> UploadCoverAsync(HttpClient client, string resourceUrl)
+    {
+        var response = await client.PostAsync($"{resourceUrl}/cover", CreatePngContent());
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("coverImageUrl").GetString()!;
+    }
+
+    protected static async Task<JsonElement> UploadCardImageAsync(HttpClient client, int boardId, int cardId)
+    {
+        var response = await client.PostAsync($"/api/boards/{boardId}/cards/{cardId}/images", CreatePngContent());
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
     protected async Task<int> CreateBoardAsync(HttpClient client, string boardName)

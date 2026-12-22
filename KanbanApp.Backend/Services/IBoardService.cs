@@ -1,15 +1,16 @@
 namespace KanbanApp.Backend.Services;
 
-using Models;
+using DTOs;
 
 public interface IBoardService
 {
-    Task<IEnumerable<Board>> GetAllByUserAsync(string userId);
-    Task<Board?> GetByIdAsync(int boardId, string userId);
-    Task<Board> CreateAsync(string name, string? description, string ownerUserId, int? projectId = null, string? color = null);
-    Task<Board?> UpdateAsync(int boardId, string userId, string name, string? description, string? color = null);
-    Task<bool> DeleteAsync(int boardId, string userId);
+    Task<List<BoardSummaryDto>> GetAllByUserAsync(string userId);
+    Task<BoardDetailDto?> GetByIdAsync(int boardId, string userId);
+    Task<BoardSummaryDto> CreateAsync(CreateBoardDto dto, string ownerUserId);
+    Task<BoardSummaryDto?> UpdateAsync(int boardId, UpdateBoardDto dto);
+    Task<bool> DeleteAsync(int boardId);
+    Task<CoverDto?> UpdateCoverAsync(int boardId, IFormFile? image, string? position);
     Task<bool> IsMemberAsync(int boardId, string userId);
-    Task<Board?> UpdateCoverAsync(int boardId, string userId, string? coverImageUrl, string? coverObjectPosition);
-    Task<(string? Url, string? Position)> GetCoverAsync(int boardId, string userId);
+    Task<List<BoardMemberDto>> GetMembersAsync(int boardId);
+    Task<InviteResult> AddMemberAsync(int boardId, string email);
 }

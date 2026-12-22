@@ -51,4 +51,37 @@ public class UserProfileTests : TestBase
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task UploadAvatar_KeepsBioAndReplacesPreviousFile()
+    {
+        var client = await CreateAuthenticatedClientAsync("profile_avatar@test.com");
+        await client.PutAsJsonAsync("/api/users/me", new { bio = "My test bio" });
+
+        async Task<JsonElement> UploadAsync(MultipartFormDataContent content)
+        {
+            var response = await client.PostAsync("/api/users/me/avatar", content);
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var firstUrl = (await UploadAsync(CreatePngContent())).GetProperty("profilePictureUrl").GetString();
+        var jpeg = new MultipartFormDataContent { { new ByteArrayContent([0xFF, 0xD8, 0xFF]), "file", "avatar.jpg" } };
+        var profile = await UploadAsync(jpeg);
+
+        profile.GetProperty("bio").GetString().Should().Be("My test bio");
+        UploadExists(firstUrl).Should().BeFalse();
+        UploadExists(profile.GetProperty("profilePictureUrl").GetString()).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UploadAvatar_WithInvalidFile_ReturnsBadRequest()
+    {
+        var client = await CreateAuthenticatedClientAsync("profile_avatar_invalid@test.com");
+        var content = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "file", "avatar.png" } };
+
+        var response = await client.PostAsync("/api/users/me/avatar", content);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { syncPushSubscription } from '../services/pushNotifications';
+import { signIn } from '../services/auth';
+import { getErrorMessage } from '../utils/errors';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 
 const PASSWORD_RULES = [
@@ -29,13 +30,10 @@ export default function RegisterPage() {
         setLoading(true);
         try {
             await api.post('/register', { userName: username.trim(), email, password });
-            const loginResponse = await api.post('/login', { email, password });
-            localStorage.setItem('token', loginResponse.data.accessToken);
-            localStorage.setItem('refreshToken', loginResponse.data.refreshToken);
-            syncPushSubscription().catch(() => {});
+            await signIn(email, password);
             navigate('/dashboard');
         } catch (err) {
-            setError(err.response?.data?.message || 'Registration failed');
+            setError(getErrorMessage(err, 'Registration failed'));
         } finally {
             setLoading(false);
         }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import api from '../services/api';
-import { syncPushSubscription } from '../services/pushNotifications';
+import { signIn } from '../services/auth';
+import { getErrorMessage } from '../utils/errors';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal';
 
 export default function LoginPage() {
@@ -18,13 +18,10 @@ export default function LoginPage() {
         setError('');
         setLoading(true);
         try {
-            const response = await api.post('/login', { email, password });
-            localStorage.setItem('token', response.data.accessToken);
-            localStorage.setItem('refreshToken', response.data.refreshToken);
-            syncPushSubscription().catch(() => {});
+            await signIn(email, password);
             navigate(location.state?.from ?? '/dashboard');
         } catch (err) {
-            setError(err.response?.data?.message || 'Invalid credentials');
+            setError(getErrorMessage(err, 'Invalid credentials'));
         } finally {
             setLoading(false);
         }

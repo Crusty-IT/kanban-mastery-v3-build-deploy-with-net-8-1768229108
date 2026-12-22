@@ -18,16 +18,14 @@ const mockConnection = {
     on: vi.fn(),
     off: vi.fn(),
     invoke: vi.fn().mockResolvedValue(undefined),
-    onreconnected: vi.fn(),
     state: 'Disconnected',
 };
 
 vi.mock('../services/signalr', () => ({
     getConnection: vi.fn(() => mockConnection),
-    subscribeConnectionState: vi.fn(() => () => {}),
+    subscribeReconnected: vi.fn(() => () => {}),
     trackBoard: vi.fn(),
     untrackBoard: vi.fn(),
-    getCurrentUserId: vi.fn(() => null),
     stopConnection: vi.fn().mockResolvedValue(undefined),
 }));
 

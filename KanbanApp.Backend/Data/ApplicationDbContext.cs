@@ -68,6 +68,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .WithMany()
             .HasForeignKey(rt => rt.UserId);
 
+        modelBuilder.Entity<RefreshToken>()
+            .Property(rt => rt.IsRevoked)
+            .IsConcurrencyToken();
+
         modelBuilder.Entity<Notification>()
             .HasOne(n => n.User)
             .WithMany()

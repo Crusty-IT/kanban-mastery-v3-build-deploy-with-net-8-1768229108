@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../services/api';
 
 export function useBoardData(boardId) {
@@ -39,5 +39,9 @@ export function useBoardData(boardId) {
         setBoardMembers(res.data);
     };
 
-    return { board, setBoard, boardMembers, loading, fetchError, refreshMembers };
+    const updateBoard = useCallback((change) => {
+        setBoard(prev => prev && change(prev));
+    }, []);
+
+    return { board, updateBoard, boardMembers, loading, fetchError, refreshMembers };
 }

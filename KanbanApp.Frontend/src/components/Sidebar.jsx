@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import NavIcon, { GripIcon } from './NavIcons';
+import { DOCK_WIDTH } from '../hooks/useNavDock';
 import { assetUrl } from '../services/api';
 
 const NAV = [
@@ -15,8 +16,6 @@ const POSITIONS = [
     { value: 'floating', label: 'Floating', icon: 'move' },
 ];
 
-const EXPANDED = 240;
-const COLLAPSED = 76;
 const EDGE = 12;
 const SNAP = 84;
 
@@ -45,7 +44,7 @@ export default function Sidebar({ user, onLogout, onOpenPrivacy, dock, isMobile 
     const dragRef = useRef(null);
     const rafId = useRef(null);
 
-    const panelWidth = isCollapsed ? COLLAPSED : EXPANDED;
+    const panelWidth = isCollapsed ? DOCK_WIDTH.collapsed : DOCK_WIDTH.expanded;
     const dragging = drag !== null;
 
     useEffect(() => () => {

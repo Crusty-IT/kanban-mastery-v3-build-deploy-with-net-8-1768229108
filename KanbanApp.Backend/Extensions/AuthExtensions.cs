@@ -1,5 +1,4 @@
 using System.Text;
-using System.Threading.RateLimiting;
 using KanbanApp.Backend.Data;
 using KanbanApp.Backend.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,6 +10,8 @@ namespace KanbanApp.Backend.Extensions;
 
 public static class AuthExtensions
 {
+    public const string RateLimitPolicy = "auth";
+
     public static IServiceCollection AddAuth(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddIdentityApiEndpoints<ApplicationUser>()
@@ -50,29 +51,22 @@ public static class AuthExtensions
                 };
             });
 
-        services.AddAuthorization();
-
-        var disabled = configuration["RateLimiting:Disabled"] == "true";
-        if (!disabled)
+        services.AddRateLimiter(options =>
         {
-            services.AddRateLimiter(options =>
+            options.AddFixedWindowLimiter(RateLimitPolicy, limiterOptions =>
             {
-                options.AddFixedWindowLimiter("auth", limiterOptions =>
-                {
-                    limiterOptions.PermitLimit = 5;
-                    limiterOptions.Window = TimeSpan.FromMinutes(1);
-                    limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    limiterOptions.QueueLimit = 0;
-                });
-
-                options.RejectionStatusCode = 429;
-                options.OnRejected = async (context, token) =>
-                {
-                    context.HttpContext.Response.Headers.RetryAfter = "60";
-                    await Task.CompletedTask;
-                };
+                limiterOptions.PermitLimit = 5;
+                limiterOptions.Window = TimeSpan.FromMinutes(1);
+                limiterOptions.QueueLimit = 0;
             });
-        }
+
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = (context, _) =>
+            {
+                context.HttpContext.Response.Headers.RetryAfter = "60";
+                return ValueTask.CompletedTask;
+            };
+        });
 
         return services;
     }

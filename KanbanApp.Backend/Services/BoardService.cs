@@ -1,85 +1,102 @@
 namespace KanbanApp.Backend.Services;
 
 using Data;
+using DTOs;
 using Models;
 using Microsoft.EntityFrameworkCore;
 
 public class BoardService : IBoardService
 {
     private readonly ApplicationDbContext _context;
+    private readonly ImageStorage _images;
 
-    public BoardService(ApplicationDbContext context)
+    public BoardService(ApplicationDbContext context, ImageStorage images)
     {
         _context = context;
+        _images = images;
     }
 
-    public async Task<IEnumerable<Board>> GetAllByUserAsync(string userId)
+    public async Task<List<BoardSummaryDto>> GetAllByUserAsync(string userId)
     {
-        return await _context.Boards
+        var boards = await _context.Boards
             .Where(b => b.BoardMembers.Any(bm => bm.UserId == userId))
             .OrderByDescending(b => b.CreatedAt)
             .ToListAsync();
+        return boards.Select(BoardSummaryDto.From).ToList();
     }
 
-    public async Task<Board?> GetByIdAsync(int boardId, string userId)
-    {
-        return await _context.Boards
-            .Include(b => b.Columns)
-            .ThenInclude(c => c.Cards)
-            .ThenInclude(c => c.Images)
-            .FirstOrDefaultAsync(b => b.Id == boardId
-                                      && b.BoardMembers.Any(bm => bm.UserId == userId));
-    }
-
-    public async Task<Board> CreateAsync(string name, string? description, string ownerUserId, int? projectId = null, string? color = null)
-    {
-        var board = new Board
-        {
-            Name = name,
-            Description = description,
-            ProjectId = projectId,
-            Color = color ?? "#00d4ff"
-        };
-
-        _context.Boards.Add(board);
-        _context.BoardMembers.Add(new BoardMember { Board = board, UserId = ownerUserId, Role = BoardRole.Owner });
-
-        await _context.SaveChangesAsync();
-        return board;
-    }
-
-    public async Task<Board?> UpdateAsync(int boardId, string userId, string name, string? description, string? color = null)
-    {
-        var board = await GetByIdAsync(boardId, userId);
-        if (board == null) return null;
-
-        board.Name = name;
-        board.Description = description;
-        if (color != null) board.Color = color;
-
-        await _context.SaveChangesAsync();
-        return board;
-    }
-
-    public async Task<bool> DeleteAsync(int boardId, string userId)
+    public async Task<BoardDetailDto?> GetByIdAsync(int boardId, string userId)
     {
         var board = await _context.Boards
             .Include(b => b.Columns)
             .ThenInclude(c => c.Cards)
             .ThenInclude(c => c.Images)
-            .Include(b => b.BoardMembers)
-            .FirstOrDefaultAsync(b => b.Id == boardId
-                                      && b.BoardMembers.Any(bm => bm.UserId == userId));
+            .FirstOrDefaultAsync(b => b.Id == boardId);
+        if (board == null) return null;
 
-        if (board == null) return false;
+        var isOwner = await _context.Boards.AnyAsync(b => b.Id == boardId &&
+            (b.BoardMembers.Any(m => m.UserId == userId && m.Role == BoardRole.Owner) ||
+             (b.Project != null && b.Project.OwnerId == userId)));
+        return BoardDetailDto.From(board, isOwner);
+    }
 
-        _context.Cards.RemoveRange(board.Columns.SelectMany(c => c.Cards));
-        _context.Columns.RemoveRange(board.Columns);
-        _context.BoardMembers.RemoveRange(board.BoardMembers);
-        _context.Boards.Remove(board);
+    public async Task<BoardSummaryDto> CreateAsync(CreateBoardDto dto, string ownerUserId)
+    {
+        var board = new Board
+        {
+            Name = dto.BoardName,
+            ProjectId = dto.ProjectId,
+            Color = dto.Color ?? DefaultColors.Accent,
+            BoardMembers = [new BoardMember { UserId = ownerUserId, Role = BoardRole.Owner }]
+        };
+
+        _context.Boards.Add(board);
+        await _context.SaveChangesAsync();
+        return BoardSummaryDto.From(board);
+    }
+
+    public async Task<BoardSummaryDto?> UpdateAsync(int boardId, UpdateBoardDto dto)
+    {
+        var board = await _context.Boards.FindAsync(boardId);
+        if (board == null) return null;
+
+        board.Name = dto.Name;
+        board.Description = dto.Description;
+        if (dto.Color != null) board.Color = dto.Color;
 
         await _context.SaveChangesAsync();
+        return BoardSummaryDto.From(board);
+    }
+
+    public async Task<bool> DeleteAsync(int boardId)
+    {
+        var board = await _context.Boards.FindAsync(boardId);
+        if (board == null) return false;
+
+        var cardImageUrls = await _context.CardImages
+            .Where(i => i.Card.Column.BoardId == boardId)
+            .Select(i => i.Url)
+            .ToListAsync();
+
+        _context.Boards.Remove(board);
+        await _context.SaveChangesAsync();
+
+        _images.Delete([board.CoverImageUrl, .. cardImageUrls]);
         return true;
+    }
+
+    public async Task<CoverDto?> UpdateCoverAsync(int boardId, IFormFile? image, string? position)
+    {
+        var board = await _context.Boards.FindAsync(boardId);
+        if (board == null) return null;
+
+        var previousUrl = board.CoverImageUrl;
+        board.CoverImageUrl = image == null ? null : await _images.SaveAsync(image, "board-covers");
+        board.CoverObjectPosition = position;
+        await _context.SaveChangesAsync();
+
+        _images.Delete(previousUrl);
+        return new CoverDto(board.CoverImageUrl, board.CoverObjectPosition);
     }
 
     public async Task<bool> IsMemberAsync(int boardId, string userId)
@@ -88,24 +105,23 @@ public class BoardService : IBoardService
             .AnyAsync(m => m.BoardId == boardId && m.UserId == userId);
     }
 
-    public async Task<Board?> UpdateCoverAsync(int boardId, string userId, string? coverImageUrl, string? coverObjectPosition)
+    public async Task<List<BoardMemberDto>> GetMembersAsync(int boardId)
     {
-        var board = await _context.Boards
-            .FirstOrDefaultAsync(b => b.Id == boardId && b.BoardMembers.Any(bm => bm.UserId == userId));
-        if (board == null) return null;
-
-        board.CoverImageUrl = coverImageUrl;
-        board.CoverObjectPosition = coverObjectPosition;
-        await _context.SaveChangesAsync();
-        return board;
+        return await _context.BoardMembers
+            .Where(m => m.BoardId == boardId)
+            .Select(m => new BoardMemberDto(
+                m.UserId, m.User.Email, m.User.UserName, m.User.ProfilePictureUrl, m.Role.ToString()))
+            .ToListAsync();
     }
 
-    public async Task<(string? Url, string? Position)> GetCoverAsync(int boardId, string userId)
+    public async Task<InviteResult> AddMemberAsync(int boardId, string email)
     {
-        var board = await _context.Boards
-            .Where(b => b.Id == boardId && b.BoardMembers.Any(bm => bm.UserId == userId))
-            .Select(b => new { b.CoverImageUrl, b.CoverObjectPosition })
-            .FirstOrDefaultAsync();
-        return board == null ? (null, null) : (board.CoverImageUrl, board.CoverObjectPosition);
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user == null) return InviteResult.UserNotFound;
+        if (await IsMemberAsync(boardId, user.Id)) return InviteResult.AlreadyMember;
+
+        _context.BoardMembers.Add(new BoardMember { BoardId = boardId, UserId = user.Id });
+        await _context.SaveChangesAsync();
+        return InviteResult.Invited;
     }
 }

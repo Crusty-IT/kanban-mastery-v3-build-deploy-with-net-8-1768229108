@@ -4,6 +4,8 @@ const STORAGE_KEY = 'kanban-nav-dock';
 
 const DEFAULTS = { mode: 'left', collapsed: false, position: { x: 24, y: 96 } };
 
+export const DOCK_WIDTH = { expanded: 240, collapsed: 76 };
+
 const VALID_MODES = ['left', 'right', 'bottom', 'floating'];
 
 function load() {
@@ -33,9 +35,8 @@ export function useNavDock() {
     }, [state]);
 
     const setMode = useCallback((mode) => setState((s) => ({ ...s, mode })), []);
-    const setCollapsed = useCallback((collapsed) => setState((s) => ({ ...s, collapsed })), []);
     const setPosition = useCallback((position) => setState((s) => ({ ...s, position })), []);
     const toggleCollapsed = useCallback(() => setState((s) => ({ ...s, collapsed: !s.collapsed })), []);
 
-    return { ...state, setMode, setCollapsed, setPosition, toggleCollapsed };
+    return { ...state, setMode, setPosition, toggleCollapsed };
 }

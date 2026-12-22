@@ -2,6 +2,4 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace KanbanApp.Backend.Authorization;
 
-public class IsBoardOwnerRequirement : IAuthorizationRequirement
-{
-}
+public record BoardAccessRequirement(bool OwnerOnly) : IAuthorizationRequirement;

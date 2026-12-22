@@ -8,6 +8,16 @@ const INITIAL_RETRY_DELAY_MS = 1500;
 const MAX_RETRY_DELAY_MS = 12000;
 const SESSION_KEY = 'backendWakeConfirmed';
 
+async function isBackendAwake() {
+    try {
+        const response = await fetch(`${BASE_URL}${WAKE_ENDPOINT}`, { cache: 'no-store' });
+        await response.text();
+        return response.ok;
+    } catch {
+        return false;
+    }
+}
+
 export default function BackendWakeNotice() {
     const [visible, setVisible] = useState(false);
 
@@ -18,42 +28,21 @@ export default function BackendWakeNotice() {
 
         let isMounted = true;
         let retryId;
-        const noticeDelayId = window.setTimeout(() => {
-            if (isMounted) setVisible(true);
-        }, NOTICE_DELAY_MS);
+        const noticeDelayId = window.setTimeout(() => setVisible(true), NOTICE_DELAY_MS);
 
         const pingBackend = async (attempt = 0) => {
-            try {
-                const response = await fetch(`${BASE_URL}${WAKE_ENDPOINT}`, {
-                    method: 'GET',
-                    cache: 'no-store'
-                });
-                await response.text();
+            const awake = await isBackendAwake();
+            if (awake) sessionStorage.setItem(SESSION_KEY, 'true');
+            if (!isMounted) return;
 
-                if (response.ok) {
-                    sessionStorage.setItem(SESSION_KEY, 'true');
-                    window.clearTimeout(noticeDelayId);
-                    if (isMounted) setVisible(false);
-                    return;
-                }
-            } catch {
-                // Cold starts, transient network failures, or extensions can block the probe.
-            }
-
-            if (attempt >= MAX_ATTEMPTS || !isMounted) {
+            if (awake || attempt >= MAX_ATTEMPTS) {
                 window.clearTimeout(noticeDelayId);
-                if (isMounted) setVisible(false);
+                setVisible(false);
                 return;
             }
 
-            const retryDelay = Math.min(
-                INITIAL_RETRY_DELAY_MS * 2 ** attempt,
-                MAX_RETRY_DELAY_MS
-            );
-
-            if (isMounted) {
-                retryId = window.setTimeout(() => pingBackend(attempt + 1), retryDelay);
-            }
+            const retryDelay = Math.min(INITIAL_RETRY_DELAY_MS * 2 ** attempt, MAX_RETRY_DELAY_MS);
+            retryId = window.setTimeout(() => pingBackend(attempt + 1), retryDelay);
         };
 
         pingBackend();

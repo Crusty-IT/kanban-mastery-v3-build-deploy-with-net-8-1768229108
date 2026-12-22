@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { HubConnectionState } from '@microsoft/signalr';
 import { useTopbar } from '../context/TopbarContext';
 import { useSignalREvents } from '../hooks/useSignalREvents';
-import { getConnection } from '../services/signalr';
+import { getAccessToken } from '../services/session';
+import { getConnection, subscribeReconnected } from '../services/signalr';
 
 export default function NotificationBell() {
     const { notifications, unreadCount, fetchNotifications, markAllRead, markOneRead, addNotification, addToast } = useTopbar();
@@ -12,22 +13,14 @@ export default function NotificationBell() {
 
     useEffect(() => {
         fetchNotifications();
-    }, []);
+        return subscribeReconnected(fetchNotifications);
+    }, [fetchNotifications]);
 
     useEffect(() => {
-        if (!localStorage.getItem('token')) return;
-
-        let active = true;
-        if (connection.state === HubConnectionState.Disconnected) {
+        if (getAccessToken() && connection.state === HubConnectionState.Disconnected) {
             connection.start().catch(() => {});
         }
-
-        connection.onreconnected(() => {
-            if (active) fetchNotifications();
-        });
-
-        return () => { active = false; };
-    }, []);
+    }, [connection]);
 
     useSignalREvents({
         connection,

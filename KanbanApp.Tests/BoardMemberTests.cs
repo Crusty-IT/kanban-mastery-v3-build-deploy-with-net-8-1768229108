@@ -1,21 +1,18 @@
 ﻿namespace KanbanApp.Tests;
 
-public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
+public class BoardMemberTests : TestBase
 {
-    private readonly KanbanWebAppFactory _factory;
-
-    public BoardMemberTests(KanbanWebAppFactory factory)
+    public BoardMemberTests(KanbanWebAppFactory factory) : base(factory)
     {
-        _factory = factory;
     }
 
     [Fact]
     public async Task AddMember_AsOwner_ReturnsOk()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner1@test.com");
-        var boardId = await CreateBoard(owner, "Member Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner1@test.com");
+        var boardId = await CreateBoardAsync(owner, "Member Board");
 
-        await _factory.CreateClient().PostAsJsonAsync("/register",
+        await Factory.CreateClient().PostAsJsonAsync("/register",
             new { email = "bm_newmember1@test.com", password = "Test123!" });
 
         var response = await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
@@ -27,14 +24,14 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task AddMember_AsNonOwner_ReturnsForbidden()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner2@test.com");
-        var boardId = await CreateBoard(owner, "Restricted Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner2@test.com");
+        var boardId = await CreateBoardAsync(owner, "Restricted Board");
 
-        var member = await CreateAuthenticatedClient("bm_member2@test.com");
+        var member = await CreateAuthenticatedClientAsync("bm_member2@test.com");
         await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
             new { email = "bm_member2@test.com" });
 
-        await _factory.CreateClient().PostAsJsonAsync("/register",
+        await Factory.CreateClient().PostAsJsonAsync("/register",
             new { email = "bm_target2@test.com", password = "Test123!" });
 
         var response = await member.PostAsJsonAsync($"/api/boards/{boardId}/members",
@@ -46,10 +43,10 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task AddMember_DuplicateInvite_ReturnsConflict()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner3@test.com");
-        var boardId = await CreateBoard(owner, "Dup Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner3@test.com");
+        var boardId = await CreateBoardAsync(owner, "Dup Board");
 
-        await _factory.CreateClient().PostAsJsonAsync("/register",
+        await Factory.CreateClient().PostAsJsonAsync("/register",
             new { email = "bm_dupmember3@test.com", password = "Test123!" });
 
         await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
@@ -64,8 +61,8 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task AddMember_NonExistingUser_ReturnsNotFound()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner4@test.com");
-        var boardId = await CreateBoard(owner, "Ghost Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner4@test.com");
+        var boardId = await CreateBoardAsync(owner, "Ghost Board");
 
         var response = await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
             new { email = "bm_ghost@nonexistent.com" });
@@ -76,8 +73,8 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task GetBoardDetail_AsMember_ReturnsBoard()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner5@test.com");
-        var boardId = await CreateBoard(owner, "Detail Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner5@test.com");
+        var boardId = await CreateBoardAsync(owner, "Detail Board");
 
         var response = await owner.GetAsync($"/api/boards/{boardId}");
 
@@ -90,10 +87,10 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task GetBoardDetail_AsNonMember_ReturnsForbidden()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner6@test.com");
-        var boardId = await CreateBoard(owner, "Private Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner6@test.com");
+        var boardId = await CreateBoardAsync(owner, "Private Board");
 
-        var outsider = await CreateAuthenticatedClient("bm_outsider6@test.com");
+        var outsider = await CreateAuthenticatedClientAsync("bm_outsider6@test.com");
 
         var response = await outsider.GetAsync($"/api/boards/{boardId}");
 
@@ -103,10 +100,10 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
     [Fact]
     public async Task GetBoardMembers_AsOwner_ReturnsMembersList()
     {
-        var owner = await CreateAuthenticatedClient("bm_owner7@test.com");
-        var boardId = await CreateBoard(owner, "Members Board");
+        var owner = await CreateAuthenticatedClientAsync("bm_owner7@test.com");
+        var boardId = await CreateBoardAsync(owner, "Members Board");
 
-        await _factory.CreateClient().PostAsJsonAsync("/register",
+        await Factory.CreateClient().PostAsJsonAsync("/register",
             new { email = "bm_member7@test.com", password = "Test123!" });
         await owner.PostAsJsonAsync($"/api/boards/{boardId}/members",
             new { email = "bm_member7@test.com" });
@@ -118,23 +115,20 @@ public class BoardMemberTests : IClassFixture<KanbanWebAppFactory>
         Assert.Equal(2, data.GetArrayLength());
     }
 
-    private async Task<HttpClient> CreateAuthenticatedClient(string email)
+    [Theory]
+    [InlineData("GET", "")]
+    [InlineData("DELETE", "")]
+    [InlineData("GET", "/members")]
+    [InlineData("POST", "/columns")]
+    [InlineData("GET", "/cards/search?q=x")]
+    public async Task BoardEndpoints_WithoutToken_ReturnUnauthorized(string method, string path)
     {
-        var client = _factory.CreateClient();
-        await client.PostAsJsonAsync("/register", new { email, password = "Test123!" });
-        var login = await client.PostAsJsonAsync(
-            "/login?useCookies=false&useSessionCookies=false",
-            new { email, password = "Test123!" });
-        var token = (await login.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("accessToken").GetString()!;
-        client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        return client;
-    }
+        var owner = await CreateAuthenticatedClientAsync("bm_owner8@test.com");
+        var boardId = await CreateBoardAsync(owner, "Protected Board");
 
-    private async Task<int> CreateBoard(HttpClient client, string boardName)
-    {
-        var response = await client.PostAsJsonAsync("/api/boards", new { boardName });
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var response = await Factory.CreateClient()
+            .SendAsync(new HttpRequestMessage(new HttpMethod(method), $"/api/boards/{boardId}{path}"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }
