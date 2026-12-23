@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import api, { assetUrl } from '../services/api';
+import DeleteAccount from '../components/DeleteAccount';
 import PushSettings from '../components/PushSettings';
 
 export default function ProfilePage() {
@@ -181,6 +182,7 @@ export default function ProfilePage() {
                 </div>
 
                 <PushSettings />
+                <DeleteAccount />
             </div>
         </div>
     );

@@ -102,7 +102,8 @@
     background: var(--project-color, var(--accent-cyan));
 }
 
-.push-settings {
+.push-settings,
+.delete-account {
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -113,11 +114,13 @@
     justify-items: start;
 }
 
-.push-settings h2 {
+.push-settings h2,
+.delete-account h2 {
     font-size: 16px;
 }
 
-.push-settings-status {
+.push-settings-status,
+.delete-account p:not(.error-msg) {
     font-size: 13px;
     line-height: 1.5;
     color: var(--text-secondary);

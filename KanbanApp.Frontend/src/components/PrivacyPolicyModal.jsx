@@ -15,11 +15,11 @@ const SECTIONS = [
     },
     {
         heading: '§4. Recipients of Data',
-        body: 'Your data is processed by the following service providers:\n• Vercel Inc. — hosting of the website (frontend)\n• Render Services, Inc. — hosting of the application server (backend) and uploaded images\n• Databricks, Inc. (Neon) — hosting of the database\n• Google — delivery of the fonts used on the website (Google Fonts), which involves transferring your IP address\n• The push service of your browser provider (e.g. Google, Apple, Mozilla or Microsoft) — delivery of push notifications, only if you enable them\n\nThese providers are based in the United States, so your data may be transferred outside the European Economic Area. Such transfers take place under the safeguards provided for in Chapter V of the GDPR, such as standard contractual clauses.\n\nYour username, profile picture and the content you create are visible to other members of the projects and boards you share. Your email address is visible to members of the boards you belong to.\n\nWe do not sell your personal data to third parties.',
+        body: 'Your data is processed by the following service providers:\n• Vercel Inc. — hosting of the website (frontend)\n• Render Services, Inc. — hosting of the application server (backend) and uploaded images\n• Databricks, Inc. (Neon) — hosting of the database\n• Google — delivery of the fonts used on the website (Google Fonts), which involves transferring your IP address\n• The push service of your browser provider (e.g. Google, Apple, Mozilla or Microsoft) — delivery of push notifications, only if you enable them\n\nThese providers are based in the United States, so your data may be transferred outside the European Economic Area. Such transfers take place under the safeguards provided for in Chapter V of the GDPR, such as the EU-U.S. Data Privacy Framework or standard contractual clauses.\n\nYour username, profile picture and the content you create are visible to other members of the projects and boards you share. Your email address is visible to members of the boards you belong to.\n\nWe do not sell your personal data to third parties.',
     },
     {
         heading: '§5. Retention Period',
-        body: 'Data is retained for the duration of your account. To delete your account, contact us: shellty@zohomail.eu. Upon account deletion, data is removed within 30 days, except where retention is required by law.',
+        body: 'Data is retained for the duration of your account. You can delete your account at any time in your profile settings. This immediately and permanently removes your account data, your projects and your boards, together with their cards and images.\n\nContent you added to projects and boards of other users remains there, but is no longer linked to your account. Copies held in the backups and logs of our hosting providers expire within 30 days.',
     },
     {
         heading: '§6. Your Rights',
@@ -34,11 +34,7 @@ const SECTIONS = [
         body: 'We apply technical and organisational security measures: connection encryption (HTTPS/TLS), password hashing (ASP.NET Identity), short-lived JWT tokens (15 minutes), and refresh token rotation — each token is one-time-use and invalidated upon logout.',
     },
     {
-        heading: '§9. Policy Changes',
-        body: 'We will notify you of significant changes to this policy by e-mail or via an in-app notice.',
-    },
-    {
-        heading: '§10. Contact',
+        heading: '§9. Contact',
         body: 'Privacy enquiries: shellty@zohomail.eu',
     },
 ];
