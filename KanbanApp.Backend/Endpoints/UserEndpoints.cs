@@ -17,6 +17,9 @@ public static class UserEndpoints
         me.MapPut("/", async (UpdateProfileDto dto, ClaimsPrincipal user, IUserService userService) =>
             ToResult(await userService.UpdateBioAsync(user.GetUserId(), dto.Bio)));
 
+        me.MapDelete("/", async (ClaimsPrincipal user, IUserService userService) =>
+            await userService.DeleteAccountAsync(user.GetUserId()) ? Results.NoContent() : Results.NotFound());
+
         me.MapPost("/avatar", async (IFormFile file, ClaimsPrincipal user, IUserService userService) =>
         {
             var imageError = ImageUpload.Validate(file);
