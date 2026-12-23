@@ -1,18 +1,16 @@
-using KanbanApp.Backend.Data;
 using KanbanApp.Backend.Extensions;
-using KanbanApp.Backend.Models;
+using KanbanApp.Backend.Services;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
 
 namespace KanbanApp.Backend.Authorization;
 
 public class BoardAccessHandler : AuthorizationHandler<BoardAccessRequirement>
 {
-    private readonly ApplicationDbContext _db;
+    private readonly IBoardService _boardService;
 
-    public BoardAccessHandler(ApplicationDbContext db)
+    public BoardAccessHandler(IBoardService boardService)
     {
-        _db = db;
+        _boardService = boardService;
     }
 
     protected override async Task HandleRequirementAsync(
@@ -24,12 +22,7 @@ public class BoardAccessHandler : AuthorizationHandler<BoardAccessRequirement>
             !int.TryParse(httpContext.GetRouteValue("boardId")?.ToString(), out var boardId))
             return;
 
-        var userId = context.User.GetUserId();
-        var hasAccess = await _db.BoardMembers
-            .AnyAsync(m => m.BoardId == boardId
-                           && m.UserId == userId
-                           && (!requirement.OwnerOnly || m.Role == BoardRole.Owner));
-
-        if (hasAccess) context.Succeed(requirement);
+        if (await _boardService.HasAccessAsync(boardId, context.User.GetUserId(), requirement.OwnerOnly))
+            context.Succeed(requirement);
     }
 }

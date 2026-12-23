@@ -287,10 +287,14 @@ public class SignalRTests : TestBase
             created.GetProperty("column").GetProperty("position").GetInt32().Should().Be(0);
 
             var updated = await CaptureAsync("ColumnUpdated", () =>
-                client.PutAsJsonAsync($"{columnsUrl}/{columnId}", new { name = "Done", position = 3 }));
+                client.PutAsJsonAsync($"{columnsUrl}/{columnId}", new { name = "Done", position = 0 }));
             updated.GetProperty("column").GetProperty("name").GetString().Should().Be("Done");
-            updated.GetProperty("column").GetProperty("position").GetInt32().Should().Be(3);
+            updated.GetProperty("column").GetProperty("position").GetInt32().Should().Be(0);
             updated.GetProperty("movedByUserId").GetString().Should().NotBeNullOrEmpty();
+
+            var renamed = await CaptureAsync("ColumnUpdated", () =>
+                client.PutAsJsonAsync($"{columnsUrl}/{columnId}", new { name = "Renamed" }));
+            renamed.GetProperty("movedByUserId").ValueKind.Should().Be(JsonValueKind.Null);
 
             var deleted = await CaptureAsync("ColumnDeleted", () => client.DeleteAsync($"{columnsUrl}/{columnId}"));
             deleted.GetProperty("columnId").GetInt32().Should().Be(columnId);

@@ -194,4 +194,23 @@ public class ColumnTests : TestBase
         var board = await owner.GetFromJsonAsync<JsonElement>($"/api/boards/{boardId}");
         board.GetProperty("columns")[0].GetProperty("cards").GetArrayLength().Should().Be(1);
     }
+
+    [Fact]
+    public async Task UpdateColumn_WithPosition_RenumbersAllColumns()
+    {
+        var client = await CreateAuthenticatedClientAsync("col_order@test.com");
+        var boardId = await CreateBoardAsync(client, "Order Board");
+        var a = await CreateColumnAsync(client, boardId, "A");
+        var b = await CreateColumnAsync(client, boardId, "B");
+        var c = await CreateColumnAsync(client, boardId, "C");
+
+        await client.PutAsJsonAsync($"/api/boards/{boardId}/columns/{c}", new { name = "C", position = 0 });
+        await client.DeleteAsync($"/api/boards/{boardId}/columns/{c}");
+        var d = await CreateColumnAsync(client, boardId, "D");
+
+        var board = await client.GetFromJsonAsync<JsonElement>($"/api/boards/{boardId}");
+        board.GetProperty("columns").EnumerateArray()
+            .Select(column => (column.GetProperty("id").GetInt32(), column.GetProperty("position").GetInt32()))
+            .Should().Equal((a, 1), (b, 2), (d, 3));
+    }
 }

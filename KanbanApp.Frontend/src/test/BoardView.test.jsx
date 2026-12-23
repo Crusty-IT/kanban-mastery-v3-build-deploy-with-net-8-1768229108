@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -71,6 +71,63 @@ describe('BoardView', () => {
         await userEvent.click(screen.getByText('Old title'));
 
         expect(screen.getByLabelText('Title')).toHaveValue('Old title');
+    });
+
+    it('keeps the edit form open with an error when saving fails', async () => {
+        api.put.mockRejectedValueOnce(new Error('Network Error'));
+        await renderBoard();
+        await userEvent.click(screen.getByText('Old title'));
+        await userEvent.type(screen.getByLabelText('Title'), ' draft');
+        await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Failed to update card');
+        expect(screen.getByLabelText('Title')).toHaveValue('Old title draft');
+        expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+    });
+
+    it('opens a card with Enter without submitting its form', async () => {
+        await renderBoard();
+        api.put.mockClear();
+
+        screen.getByText('Old title').closest('[data-rfd-drag-handle-draggable-id]').focus();
+        await userEvent.keyboard('{Enter}');
+
+        expect(screen.getByLabelText('Title')).toHaveFocus();
+        expect(api.put).not.toHaveBeenCalled();
+    });
+
+    it('assigns a card using the keyboard', async () => {
+        api.get.mockImplementation(async url => ({
+            data: url === '/api/boards/5' ? structuredClone(board) : url.endsWith('/members') ? [{ userId: 'u1', userName: 'Anna' }] : []
+        }));
+        await renderBoard();
+        await userEvent.click(screen.getByText('Old title'));
+        const dialog = screen.getByRole('dialog', { name: 'Edit Card' });
+
+        within(dialog).getByRole('button', { name: 'Anna' }).focus();
+        await userEvent.keyboard('{Enter}');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
+
+        expect(api.put).toHaveBeenCalledWith('/api/boards/5/cards/11', expect.objectContaining({ assignedToUserId: 'u1', columnId: 1 }));
+    });
+
+    it('applies a column order changed by another user', async () => {
+        await renderBoard();
+
+        broadcast('ColumnUpdated', { column: { id: 2, name: 'Done', color: '#10b981', position: 0 }, movedByUserId: 'other' });
+
+        expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Done', 'To Do']);
+    });
+
+    it('keeps the column order when another user only renames a column', async () => {
+        const gapped = structuredClone(board);
+        gapped.columns.forEach((column, index) => { column.position = index + 1; });
+        api.get.mockImplementation(async url => ({ data: url === '/api/boards/5' ? gapped : [] }));
+        await renderBoard();
+
+        broadcast('ColumnUpdated', { column: { id: 1, name: 'Renamed', color: '#10b981', position: 1 }, movedByUserId: null });
+
+        expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Renamed', 'Done']);
     });
 
     it('reports a failed column creation and keeps the form open', async () => {

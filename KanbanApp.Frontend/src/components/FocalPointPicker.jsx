@@ -22,7 +22,7 @@ export default function FocalPointPicker({ src, onConfirm, onCancel, aspectRatio
     };
 
     return (
-        <Modal onClose={onCancel} style={{ maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
+        <Modal label="Set focal point" onClose={onCancel} style={{ maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
             <h2>Set focal point</h2>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
                 Click or drag on the image to set the center of the visible area.

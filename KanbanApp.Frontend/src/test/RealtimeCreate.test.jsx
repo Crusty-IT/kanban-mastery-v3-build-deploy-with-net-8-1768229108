@@ -24,7 +24,7 @@ describe('realtime creation', () => {
 
         const { result } = renderHook(() => {
             const [board, setBoard] = useState({ columns: [] });
-            return { board, columns: useColumns(1, board, setBoard, vi.fn(), {}) };
+            return { board, columns: useColumns(1, setBoard, vi.fn(), {}) };
         });
 
         let request;
@@ -42,7 +42,7 @@ describe('realtime creation', () => {
 
         const { result } = renderHook(() => {
             const [board, setBoard] = useState({ columns: [{ id: 7, cards: [] }] });
-            return { board, cards: useCards(1, board, setBoard, vi.fn(), {}) };
+            return { board, cards: useCards(1, setBoard, vi.fn(), {}) };
         });
 
         let request;

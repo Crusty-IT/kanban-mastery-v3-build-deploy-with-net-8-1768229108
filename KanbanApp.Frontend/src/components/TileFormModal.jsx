@@ -43,13 +43,13 @@ export default function TileFormModal({ kind, item, itemsUrl, namePlaceholder, d
     }, 'Failed to remove cover');
 
     return (
-        <Modal onClose={onClose} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+        <Modal label={`${item ? 'Edit' : 'New'} ${kind}`} onClose={onClose} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
             <h2>{item ? 'Edit' : 'New'} {kind}</h2>
             {error && <p className="error-msg" style={{ marginBottom: '12px' }}>{error}</p>}
             <form className="auth-form" onSubmit={handleSubmit}>
                 <div className="form-group">
                     <label htmlFor="tile-name">{kind} Name</label>
-                    <input id="tile-name" type="text" value={name} onChange={e => setName(e.target.value)} placeholder={namePlaceholder} autoFocus required />
+                    <input id="tile-name" type="text" value={name} onChange={e => setName(e.target.value)} placeholder={namePlaceholder} required />
                 </div>
                 {descriptionPlaceholder && (
                     <div className="form-group">

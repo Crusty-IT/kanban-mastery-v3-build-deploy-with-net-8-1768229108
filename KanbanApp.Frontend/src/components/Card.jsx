@@ -3,6 +3,7 @@ import { assetUrl } from '../services/api';
 import { PRIORITY_COLORS } from '../utils/colors';
 import CardModal from './CardModal';
 import ConfirmDialog from './ConfirmDialog';
+import Modal from './Modal';
 
 function formatDate(dateStr) {
     return new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -43,6 +44,11 @@ export default function Card({
             <div
                 {...dragHandleProps}
                 onClick={() => setShowModal(true)}
+                onKeyDown={e => {
+                    if (e.key !== 'Enter' || e.defaultPrevented) return;
+                    e.preventDefault();
+                    setShowModal(true);
+                }}
                 style={{
                     background: isDragging ? 'var(--bg-hover)' : 'var(--bg-card)',
                     borderTop: `1px solid ${borderColor}`,
@@ -155,19 +161,18 @@ export default function Card({
             )}
 
             {showLightbox && firstImage && (
-                <div className="modal-overlay" onClick={() => setShowLightbox(false)} style={{ zIndex: 1000 }}>
-                    <div onClick={e => e.stopPropagation()} style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
-                        <img
-                            src={assetUrl(firstImage.url)}
-                            alt={firstImage.fileName}
-                            style={{ maxWidth: '90vw', maxHeight: '90vh', objectFit: 'contain', display: 'block', borderRadius: 'var(--radius)' }}
-                        />
-                        <button
-                            onClick={() => setShowLightbox(false)}
-                            style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', color: '#fff', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '18px', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                        >×</button>
-                    </div>
-                </div>
+                <Modal label="Card image" onClose={() => setShowLightbox(false)} style={{ position: 'relative', width: 'auto', maxWidth: '90vw', padding: 0, border: 'none' }}>
+                    <img
+                        src={assetUrl(firstImage.url)}
+                        alt={firstImage.fileName}
+                        style={{ maxWidth: '90vw', maxHeight: '90vh', objectFit: 'contain', display: 'block', borderRadius: 'var(--radius)' }}
+                    />
+                    <button
+                        aria-label="Close image"
+                        onClick={() => setShowLightbox(false)}
+                        style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', color: '#fff', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '18px', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >×</button>
+                </Modal>
             )}
         </>
     );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PRIORITY_COLORS } from '../utils/colors';
+import { getErrorMessage } from '../utils/errors';
 import ImageField from './ImageField';
 import Modal from './Modal';
 
@@ -10,6 +11,7 @@ export default function CardModal({ card, boardMembers, onUpdate, onRequestDelet
     const [dueDate, setDueDate] = useState(card.dueDate ? card.dueDate.split('T')[0] : '');
     const [priority, setPriority] = useState(card.priority);
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
     const image = card.images[0];
 
     useEffect(() => {
@@ -17,26 +19,39 @@ export default function CardModal({ card, boardMembers, onUpdate, onRequestDelet
         return () => onStopEditing(card.id);
     }, [card.id, onStartEditing, onStopEditing]);
 
+    const run = async (action, fallbackMessage) => {
+        setError('');
+        try {
+            await action();
+        } catch (err) {
+            setError(getErrorMessage(err, fallbackMessage));
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setSaving(true);
-        await onUpdate(card.id, {
-            title: title.trim(),
-            description: description.trim() || null,
-            assignedToUserId: assignedTo || null,
-            dueDate: dueDate || null,
-            priority
-        });
-        onClose();
+        await run(async () => {
+            await onUpdate(card.id, {
+                title: title.trim(),
+                description: description.trim() || null,
+                columnId: card.columnId,
+                assignedToUserId: assignedTo || null,
+                dueDate: dueDate || null,
+                priority
+            });
+            onClose();
+        }, 'Failed to update card');
+        setSaving(false);
     };
 
     return (
-        <Modal onClose={onClose} style={{ maxWidth: '760px', maxHeight: '90vh', overflowY: 'auto' }}>
+        <Modal label="Edit Card" onClose={onClose} style={{ maxWidth: '760px', maxHeight: '90vh', overflowY: 'auto' }}>
             <h2>Edit Card</h2>
             <form className="auth-form" onSubmit={handleSubmit}>
                 <div className="form-group">
                     <label htmlFor={`card-title-${card.id}`}>Title</label>
-                    <input id={`card-title-${card.id}`} type="text" value={title} onChange={e => setTitle(e.target.value)} required autoFocus />
+                    <input id={`card-title-${card.id}`} type="text" value={title} onChange={e => setTitle(e.target.value)} required />
                 </div>
                 <div className="form-group">
                     <label htmlFor={`card-desc-${card.id}`}>Description</label>
@@ -50,8 +65,8 @@ export default function CardModal({ card, boardMembers, onUpdate, onRequestDelet
                         alt={image?.fileName}
                         addLabel="+ Add Image"
                         pickerAspectRatio="4 / 3"
-                        onUpload={(file, position) => onUploadImage(card.id, file, position)}
-                        onRemove={() => onDeleteImage(card.id, image.id)}
+                        onUpload={(file, position) => run(() => onUploadImage(card.id, file, position), 'Failed to upload image')}
+                        onRemove={() => run(() => onDeleteImage(card.id, image.id), 'Failed to delete image')}
                         onPreview={onPreviewImage}
                     />
                 </div>
@@ -81,35 +96,36 @@ export default function CardModal({ card, boardMembers, onUpdate, onRequestDelet
                     <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} style={{ colorScheme: 'dark' }} />
                 </div>
                 <div className="form-group">
-                    <label>Assign to</label>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                        <div onClick={() => setAssignedTo('')} style={{
+                    <label id={`card-assignee-${card.id}`}>Assign to</label>
+                    <div role="group" aria-labelledby={`card-assignee-${card.id}`} style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                        <button type="button" aria-pressed={assignedTo === ''} onClick={() => setAssignedTo('')} style={{
                             padding: '8px 12px', borderRadius: 'var(--radius)',
                             border: `1px solid ${assignedTo === '' ? 'var(--accent-cyan)' : 'var(--border)'}`,
                             background: assignedTo === '' ? 'var(--bg-hover)' : 'var(--bg-secondary)',
-                            cursor: 'pointer', fontSize: '13px',
+                            cursor: 'pointer', fontSize: '13px', textAlign: 'left',
                             color: assignedTo === '' ? 'var(--accent-cyan)' : 'var(--text-secondary)'
-                        }}>Unassigned</div>
+                        }}>Unassigned</button>
                         {boardMembers.map(member => (
-                            <div key={member.userId} onClick={() => setAssignedTo(member.userId)} style={{
+                            <button key={member.userId} type="button" aria-pressed={assignedTo === member.userId} onClick={() => setAssignedTo(member.userId)} style={{
                                 padding: '8px 12px', borderRadius: 'var(--radius)',
                                 border: `1px solid ${assignedTo === member.userId ? 'var(--accent-cyan)' : 'var(--border)'}`,
                                 background: assignedTo === member.userId ? 'var(--bg-hover)' : 'var(--bg-secondary)',
                                 cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px'
                             }}>
-                                <div style={{
+                                <span aria-hidden="true" style={{
                                     width: '28px', height: '28px', borderRadius: '50%',
                                     background: 'var(--accent-indigo)', color: '#fff',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     fontSize: '11px', fontWeight: '600', flexShrink: 0
-                                }}>{(member.userName || member.email || '??').slice(0, 2).toUpperCase()}</div>
+                                }}>{(member.userName || member.email || '??').slice(0, 2).toUpperCase()}</span>
                                 <span style={{ fontSize: '13px', color: assignedTo === member.userId ? 'var(--accent-cyan)' : 'var(--text-primary)' }}>
                                     {member.userName || member.email}
                                 </span>
-                            </div>
+                            </button>
                         ))}
                     </div>
                 </div>
+                {error && <p className="error-msg" role="alert">{error}</p>}
                 <div className="modal-actions">
                     <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Update'}</button>
                     <button type="button" className="btn-danger" onClick={onRequestDelete}>Delete</button>

@@ -360,4 +360,59 @@ public class CardTests : TestBase
 
         UploadExists(url).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task UpdateCard_WithPosition_PersistsCardOrder()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_order@test.com");
+        var boardId = await CreateBoardAsync(client, "Order Board");
+        var firstColumnId = await CreateColumnAsync(client, boardId, "To Do");
+        var secondColumnId = await CreateColumnAsync(client, boardId, "Done");
+        var a = await CreateCardAsync(client, boardId, firstColumnId, "A");
+        var b = await CreateCardAsync(client, boardId, firstColumnId, "B");
+        var c = await CreateCardAsync(client, boardId, firstColumnId, "C");
+        var d = await CreateCardAsync(client, boardId, secondColumnId, "D");
+
+        async Task MoveAsync(int cardId, string title, int columnId, int? position) =>
+            (await client.PutAsJsonAsync($"/api/boards/{boardId}/cards/{cardId}", new { title, columnId, position }))
+            .EnsureSuccessStatusCode();
+
+        await MoveAsync(c, "C", firstColumnId, 0);
+        (await GetCardIdsAsync(client, boardId)).Should().BeEquivalentTo(
+            new[] { new[] { c, a, b }, new[] { d } }, options => options.WithStrictOrdering());
+
+        await MoveAsync(a, "A", secondColumnId, 0);
+        await MoveAsync(b, "B", secondColumnId, null);
+        await MoveAsync(d, "D renamed", secondColumnId, null);
+        (await GetCardIdsAsync(client, boardId)).Should().BeEquivalentTo(
+            new[] { new[] { c }, new[] { a, d, b } }, options => options.WithStrictOrdering());
+    }
+
+    [Fact]
+    public async Task UploadCardImage_ReplacesPreviousImage()
+    {
+        var client = await CreateAuthenticatedClientAsync("card_image_replace@test.com");
+        var boardId = await CreateBoardAsync(client, "Replace Board");
+        var columnId = await CreateColumnAsync(client, boardId, "To Do");
+        var cardId = await CreateCardAsync(client, boardId, columnId, "Card");
+        var previous = await UploadCardImageAsync(client, boardId, cardId);
+
+        var current = await UploadCardImageAsync(client, boardId, cardId);
+
+        var board = await client.GetFromJsonAsync<JsonElement>($"/api/boards/{boardId}");
+        var images = board.GetProperty("columns")[0].GetProperty("cards")[0].GetProperty("images");
+        images.GetArrayLength().Should().Be(1);
+        images[0].GetProperty("id").GetInt32().Should().Be(current.GetProperty("id").GetInt32());
+        UploadExists(previous.GetProperty("url").GetString()).Should().BeFalse();
+        UploadExists(current.GetProperty("url").GetString()).Should().BeTrue();
+    }
+
+    private static async Task<int[][]> GetCardIdsAsync(HttpClient client, int boardId)
+    {
+        var board = await client.GetFromJsonAsync<JsonElement>($"/api/boards/{boardId}");
+        return board.GetProperty("columns").EnumerateArray()
+            .Select(column => column.GetProperty("cards").EnumerateArray()
+                .Select(card => card.GetProperty("id").GetInt32()).ToArray())
+            .ToArray();
+    }
 }

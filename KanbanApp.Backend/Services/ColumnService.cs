@@ -25,7 +25,7 @@ public class ColumnService : IColumnService
         var column = new Column
         {
             Name = dto.Name,
-            Position = dto.Position ?? await _context.Columns.CountAsync(c => c.BoardId == boardId),
+            Position = dto.Position ?? await GetNextPositionAsync(boardId),
             BoardId = boardId,
             Color = dto.Color ?? DefaultColors.Accent
         };
@@ -44,11 +44,12 @@ public class ColumnService : IColumnService
 
         column.Name = dto.Name;
         if (dto.Color != null) column.Color = dto.Color;
-        if (dto.Position.HasValue) column.Position = dto.Position.Value;
+        if (dto.Position.HasValue) await MoveAsync(column, dto.Position.Value);
         await _context.SaveChangesAsync();
 
         var summary = ColumnSummaryDto.From(column);
-        await _hub.Clients.Board(boardId).SendAsync("ColumnUpdated", new { column = summary, movedByUserId = userId });
+        var movedByUserId = dto.Position.HasValue ? userId : null;
+        await _hub.Clients.Board(boardId).SendAsync("ColumnUpdated", new { column = summary, movedByUserId });
         return summary;
     }
 
@@ -79,6 +80,20 @@ public class ColumnService : IColumnService
 
         _images.Delete(cards.SelectMany(c => c.Images).Select(i => i.Url));
         return true;
+    }
+
+    private async Task<int> GetNextPositionAsync(int boardId)
+        => (await _context.Columns.Where(c => c.BoardId == boardId).MaxAsync(c => (int?)c.Position) ?? -1) + 1;
+
+    private async Task MoveAsync(Column column, int position)
+    {
+        var columns = await _context.Columns
+            .Where(c => c.BoardId == column.BoardId && c.Id != column.Id)
+            .OrderBy(c => c.Position).ThenBy(c => c.Id)
+            .ToListAsync();
+
+        columns.Insert(Math.Clamp(position, 0, columns.Count), column);
+        for (var i = 0; i < columns.Count; i++) columns[i].Position = i;
     }
 
     private Task<Column?> FindAsync(int boardId, int columnId)

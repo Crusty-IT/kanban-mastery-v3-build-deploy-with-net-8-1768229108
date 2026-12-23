@@ -31,10 +31,14 @@ export default function BoardView() {
     const { board, updateBoard, boardMembers, loading, fetchError, refreshMembers } = useBoardData(boardId);
     const { connection } = useSignalR(boardId);
     const { presenceUsers, editingByCard, startEditingCard, stopEditingCard } = useBoardPresence(boardId, connection);
-    const { handleDragEnd } = useDragDrop(boardId, board, updateBoard, showError);
-    const { handleCreateColumn, handleUpdateColumn, handleDeleteColumn } = useColumns(boardId, board, updateBoard, showError, connection);
-    const { handleCreateCard, handleUpdateCard, handleDeleteCard, handleUploadCardImage, handleDeleteCardImage } = useCards(boardId, board, updateBoard, showError, connection);
+    const { handleCreateColumn, handleUpdateColumn, handleDeleteColumn } = useColumns(boardId, updateBoard, showError, connection);
+    const { handleCreateCard, handleUpdateCard, handleDeleteCard, handleUploadCardImage, handleDeleteCardImage } = useCards(boardId, updateBoard, showError, connection);
     const { searchQuery, setSearchQuery, searchResults, handleSearch, clearSearch } = useCardSearch(boardId, showError);
+
+    const isVisible = (card) =>
+        (!filterUserId || card.assignedToUserId === filterUserId) &&
+        (!searchResults || searchResults.some(r => r.id === card.id));
+    const { handleDragEnd } = useDragDrop(boardId, board, updateBoard, showError, isVisible);
 
     useBoardTopbar({
         board,
@@ -75,9 +79,6 @@ export default function BoardView() {
         </div>
     );
 
-    const isVisible = (card) =>
-        (!filterUserId || card.assignedToUserId === filterUserId) &&
-        (!searchResults || searchResults.some(r => r.id === card.id));
     const visibleColumns = sortColumns(board.columns)
         .map(column => ({ ...column, cards: column.cards.filter(isVisible) }));
 
