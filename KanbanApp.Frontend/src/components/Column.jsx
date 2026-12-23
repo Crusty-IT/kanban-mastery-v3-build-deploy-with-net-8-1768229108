@@ -6,6 +6,7 @@ import ConfirmDialog from './ConfirmDialog';
 
 export default function Column({
     column,
+    cardIds,
     index,
     onCreateCard,
     onEdit,
@@ -27,13 +28,14 @@ export default function Column({
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!title.trim()) return;
-        await onCreateCard(column.id, title.trim());
+        const created = await onCreateCard(column.id, title.trim());
+        if (!created) return;
         setTitle('');
         setShowForm(false);
     };
 
     const handleDelete = () => {
-        if (column.cards.length > 0) {
+        if (cardIds.length > 0) {
             setShowConfirmClear(true);
         } else {
             onDelete(column);
@@ -41,8 +43,8 @@ export default function Column({
     };
 
     const handleClearAndDelete = async () => {
-        for (const card of column.cards) {
-            await onDeleteCard(card.id);
+        for (const cardId of cardIds) {
+            await onDeleteCard(cardId);
         }
         setShowConfirmClear(false);
         onDelete(column);
@@ -168,7 +170,7 @@ export default function Column({
                     {showConfirmClear && (
                         <ConfirmDialog
                             title="Delete Column"
-                            message={`Column "${column.name}" has ${column.cards.length} card(s). You must remove all cards before deleting the column. Clear all cards first?`}
+                            message={`Column "${column.name}" has ${cardIds.length} card(s). You must remove all cards before deleting the column. Clear all cards first?`}
                             confirmLabel="Clear All & Delete Column"
                             onConfirm={handleClearAndDelete}
                             onCancel={() => setShowConfirmClear(false)}

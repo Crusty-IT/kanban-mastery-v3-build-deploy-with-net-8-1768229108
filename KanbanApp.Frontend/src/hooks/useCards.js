@@ -45,8 +45,10 @@ export function useCards(boardId, updateBoard, showError, connection) {
         try {
             const response = await api.post(cardsUrl, { title, columnId });
             updateBoard(prev => addCard(prev, columnId, response.data));
+            return true;
         } catch {
             showError('Failed to create card');
+            return false;
         }
     };
 
