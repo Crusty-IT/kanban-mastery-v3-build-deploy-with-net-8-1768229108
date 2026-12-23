@@ -22,9 +22,9 @@ const board = {
 };
 
 function TopbarProbe({ onRender }) {
-    useTopbar();
+    const { actions } = useTopbar();
     onRender();
-    return null;
+    return actions?.right ?? null;
 }
 
 function broadcast(eventName, payload) {
@@ -71,6 +71,38 @@ describe('BoardView', () => {
         await userEvent.click(screen.getByText('Old title'));
 
         expect(screen.getByLabelText('Title')).toHaveValue('Old title');
+    });
+
+    it('deletes cards hidden by the filter together with their column', async () => {
+        api.get.mockImplementation(async url => ({
+            data: url === '/api/boards/5' ? structuredClone(board) : url.endsWith('/members') ? [{ userId: 'u1', userName: 'Anna' }] : []
+        }));
+        await renderBoard();
+        await userEvent.selectOptions(await screen.findByLabelText('Filter by member'), 'Anna');
+        expect(screen.queryByText('Old title')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Delete column To Do' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Clear All & Delete Column' }));
+
+        expect(api.delete).toHaveBeenCalledWith('/api/boards/5/cards/11');
+    });
+
+    it('keeps the new card title when creating fails', async () => {
+        api.post.mockRejectedValueOnce(new Error('Network Error'));
+        await renderBoard();
+        await userEvent.click(screen.getAllByRole('button', { name: '+ Add Card' })[0]);
+        await userEvent.type(screen.getByLabelText('Card title'), 'Draft{Enter}');
+
+        expect(await screen.findByText('Failed to create card')).toBeInTheDocument();
+        expect(screen.getByLabelText('Card title')).toHaveValue('Draft');
+    });
+
+    it.each([[true, 1], [false, 0]])('shows the invite button only to owners (owner: %s)', async (isOwner, count) => {
+        api.get.mockImplementation(async url => ({ data: url === '/api/boards/5' ? { ...structuredClone(board), isOwner } : [] }));
+        await renderBoard();
+        await screen.findByRole('button', { name: 'Members' });
+
+        expect(screen.queryAllByRole('button', { name: 'Invite' })).toHaveLength(count);
     });
 
     it('keeps the edit form open with an error when saving fails', async () => {

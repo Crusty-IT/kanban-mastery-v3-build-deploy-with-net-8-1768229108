@@ -80,7 +80,11 @@ export default function BoardView() {
     );
 
     const visibleColumns = sortColumns(board.columns)
-        .map(column => ({ ...column, cards: column.cards.filter(isVisible) }));
+        .map(column => ({
+            ...column,
+            cardIds: column.cards.map(card => card.id),
+            cards: column.cards.filter(isVisible)
+        }));
 
     return (
         <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
@@ -109,6 +113,7 @@ export default function BoardView() {
                                     <Column
                                         key={column.id}
                                         column={column}
+                                        cardIds={column.cardIds}
                                         index={index}
                                         onCreateCard={handleCreateCard}
                                         onEdit={openColumnForm}

@@ -70,9 +70,11 @@ export function useBoardTopbar({
                         ))}
                     </select>
 
-                    <button className="btn-secondary board-action-button" onClick={() => setShowInvite(true)}>
-                        Invite
-                    </button>
+                    {board.isOwner && (
+                        <button className="btn-secondary board-action-button" onClick={() => setShowInvite(true)}>
+                            Invite
+                        </button>
+                    )}
 
                     {board.projectId && (
                         <button className="btn-secondary board-action-button" onClick={() => setShowMembers(true)}>
